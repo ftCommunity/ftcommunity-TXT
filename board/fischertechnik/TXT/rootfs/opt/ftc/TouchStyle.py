@@ -499,6 +499,8 @@ class TouchApplication(QApplication):
         import touch_keyboard
         self.installEventFilter(touch_keyboard.TouchHandler(self))
         TouchSetStyle(self)
+        # draw edit box cursors as a solid (non-blinking) vertical line
+        self.setCursorFlashTime(0)
 
 
 class BusyAnimation(QWidget):
