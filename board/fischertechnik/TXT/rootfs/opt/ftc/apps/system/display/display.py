@@ -21,7 +21,7 @@ class DisplaySettingsPlugin(LauncherPlugin):
         rotation = 0
         try:
           config = open("/etc/default/launcher", "r")
-          re_match = re.search("SCREEN_ROTATION=(\d+)", config.readline())
+          re_match = re.search(r"SCREEN_ROTATION=(\d+)", config.readline())
           if re_match:
             rotation = int(re_match.group(1))
           config.close()
