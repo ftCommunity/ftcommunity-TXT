@@ -7,6 +7,9 @@ start_txtcontrol() {
     if pidof run-txtcontrol >/dev/null ; then
         kill_txtcontrol
     else
+    	export SCREENDIR=/tmp/txtscreen
+    	mkdir $SCREENDIR
+    	chmod 700 $SCREENDIR
         screen -A -m -d -S ROBOPRO /opt/fischertechnik/run-txtcontrol
     fi
 }
