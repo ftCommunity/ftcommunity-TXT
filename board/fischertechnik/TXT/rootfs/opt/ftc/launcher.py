@@ -1321,6 +1321,8 @@ class Launcher(TouchApplication):
         }
 
     def on_rescan(self):
+        if self.icons is None:
+            return
         current_path = self.icons.getPath()
         # re-translate categories as the language app may have triggered this
         self.category_setup()
@@ -1461,6 +1463,8 @@ class Launcher(TouchApplication):
         return None
 
     def on_launch(self, name):
+        if self.apps is None:
+            return
         # the given name is of the form group/app/executable
         # self.apps contains all dirs of apps like /opt/ftc/apps/group/app
         # we need to match this
@@ -1490,24 +1494,38 @@ class Launcher(TouchApplication):
         self.icons.setApps(apps)
 
     def addWidgets(self):
-        # scan for available apps
-        self.apps = self.scan_app_dirs()
+        self.apps = None
+        self.icons = None
+        self.scroll = None
         self.w = TouchTopWidget()
-        initial_path, button_launch = self.settings_read()
-        initial_apps = (self.apps.getFolderList(initial_path.split("/")) if initial_path else None) or self.apps
-        # create icon grid once directly for the target startup folder
-        self.icons = IconGrid(initial_apps)
-        if button_launch is not None:
-            self.button_launch = button_launch
-            self.icons.setButtonApp(button_launch)
-        self.icons.open_folder.connect(self.on_open_folder)
-        self.icons.launch.connect(self.on_launch)
-        # connect power button to icon grid
-        self.w.power_button_pressed.connect(self.icons.on_power_button)
-        # create a scrollarea for the icons
-        self.scroll = VerticalScrollArea(self.icons, self.w)
-        self.w.addWidget(self.scroll)
         self.w.show()
+        self._startup_busy = BusyAnimation(parent=self.w)
+        self._startup_busy.show()
+        QCoreApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
+        QTimer.singleShot(0, self._load_apps_ui)
+
+    def _load_apps_ui(self):
+        try:
+            # scan for available apps
+            self.apps = self.scan_app_dirs()
+            initial_path, button_launch = self.settings_read()
+            initial_apps = (self.apps.getFolderList(initial_path.split("/")) if initial_path else None) or self.apps
+            # create icon grid once directly for the target startup folder
+            self.icons = IconGrid(initial_apps)
+            if button_launch is not None:
+                self.button_launch = button_launch
+                self.icons.setButtonApp(button_launch)
+            self.icons.open_folder.connect(self.on_open_folder)
+            self.icons.launch.connect(self.on_launch)
+            # connect power button to icon grid
+            self.w.power_button_pressed.connect(self.icons.on_power_button)
+            # create a scrollarea for the icons
+            self.scroll = VerticalScrollArea(self.icons, self.w)
+            self.w.addWidget(self.scroll)
+        finally:
+            if self._startup_busy is not None:
+                self._startup_busy.close()
+                self._startup_busy = None
 
 
 def install_exception_hook():
