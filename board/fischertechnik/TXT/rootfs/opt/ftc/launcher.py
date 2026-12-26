@@ -722,13 +722,21 @@ class AppIcon(QToolButton):
     refresh = pyqtSignal()
     go_to_folder = pyqtSignal(object)
 
-    def __init__(self, app, parent=None):
+    # horizontal room the button needs around the text so that the whole
+    # button stays inside its grid column
+    TEXT_MARGIN = 8
+
+    def __init__(self, app, column_width=80, parent=None):
         super(AppIcon, self).__init__(parent)
         self.app = app
-        self.setText(app["name"].replace("&", "&&"))
+        # names are elided to the button width (see resizeEvent); the
+        # maximum width keeps the button and the icon grid inside the screen
+        self._full_name = app["name"]
+        self.setText(self._full_name.replace("&", "&&"))
+        self.setToolTip(self._full_name)
         self.setIcon(QIcon(app["icon"]))
         self.setIconSize(app["icon"].size())
-
+        self.setMaximumWidth(column_width)
         self.grabGesture(Qt.TapAndHoldGesture, Qt.DontStartGestureOnChildren)
 
         self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
@@ -737,6 +745,17 @@ class AppIcon(QToolButton):
         # set when the tap-and-hold gesture has opened the popup, so the
         # mouse release ending the long press must not launch the app
         self._longpress = False
+
+    def resizeEvent(self, event):
+        # elide the name to the available width. At this point the widget
+        # has its final font, including the stylesheet settings.
+        fm = QFontMetrics(self.font())
+        text = fm.elidedText(self._full_name, Qt.ElideRight,
+                             max(0, self.width() - self.TEXT_MARGIN))
+        text = text.replace("&", "&&")
+        if text != self.text():
+            QToolButton.setText(self, text)
+        QToolButton.resizeEvent(self, event)
 
     def event(self, event):
         if event.type() != QEvent.Gesture:
@@ -844,7 +863,7 @@ class IconGrid(QWidget):
             # build up buttons and self._page_cache
             buttons = []
             for app in self.apps:
-                but = AppIcon(app, self)
+                but = AppIcon(app, self.columnWidth, self)
                 but.refresh.connect(self.on_refresh)
                 but.go_to_folder.connect(self.on_go_to_folder)
                 if "exec" in app:
