@@ -819,8 +819,10 @@ class IconGrid(QWidget):
         cache_key = id(self.apps)
         cached = self._page_cache.get(cache_key)
         if cached is not None and cached[0] is self.apps:
+            # re-use self._page_cache
             buttons = cached[1]
         else:
+            # build up buttons and self._page_cache
             buttons = []
             for app in self.apps:
                 but = AppIcon(app, self)
@@ -907,7 +909,7 @@ class TcpServer(QTcpServer):
 
     def receiveMessage(self):
         # check clients for data
-        for s in list(self.connections):
+        for s in self.connections:
             if s.canReadLine():
                 line = str(s.readLine(), "utf-8").strip()
                 if len(line) > 0:
@@ -1162,7 +1164,11 @@ class Launcher(TouchApplication):
             self.app_executable = executable
 
             if managed.lower() == "launcher-plugin":
-                # Paint busy feedback before synchronous plugin import/initialization
+                # Paint busy feedback before synchronous plugin
+                # import/initialization. This will not work properly
+                # as the plugin might block in the same thread, but it
+                # provides some feedback and could be improved at a
+                # later point.
                 self.popup = BusyAnimation(parent=self.w)
                 self.popup.show()
                 QCoreApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
