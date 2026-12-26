@@ -733,14 +733,19 @@ class AppIcon(QToolButton):
 
         self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
         self.setObjectName("launcher-icon")
-        
+
+        # set when the tap-and-hold gesture has opened the popup, so the
+        # mouse release ending the long press must not launch the app
+        self._longpress = False
 
     def event(self, event):
         if event.type() != QEvent.Gesture:
             return QToolButton.event(self, event)
-        
+
         for g in event.activeGestures():
             if g.state() == Qt.GestureFinished:
+                self._longpress = True
+                self.setDown(False)
                 # get all the app details from the IconGrid
                 popup = AppPopup(self)
                 popup.refresh.connect(self.on_refresh)
@@ -749,7 +754,21 @@ class AppIcon(QToolButton):
 
         event.accept()
         return True
-        
+
+    def mousePressEvent(self, event):
+        # a fresh press always starts a normal click cycle; this also
+        # clears a stale flag when the popup grabbed the release
+        self._longpress = False
+        QToolButton.mousePressEvent(self, event)
+
+    def mouseReleaseEvent(self, event):
+        if self._longpress:
+            # the release ends a long press; do not emit clicked
+            self._longpress = False
+            event.accept()
+            return
+        QToolButton.mouseReleaseEvent(self, event)
+
         
     def on_refresh(self):
         self.refresh.emit()
