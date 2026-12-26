@@ -593,6 +593,7 @@ class TouchTapGuard(QObject):
         # Deferred confirmation timer for single-sample (< min_tap_hold_ms) releases
         self._pending_widget_ref = None
         self._pending_callback = None
+        self._pending_cancel_callback = None
         self._pending_stroke_id = -1
         self._pending_timer = QTimer(self)
         self._pending_timer.setSingleShot(True)
@@ -669,29 +670,42 @@ class TouchTapGuard(QObject):
     def _cancel_pending_tap(self):
         if self._pending_timer.isActive():
             self._pending_timer.stop()
+        cancel_cb = self._pending_cancel_callback
         self._pending_widget_ref = None
         self._pending_callback = None
+        self._pending_cancel_callback = None
         self._pending_stroke_id = -1
+        if cancel_cb is not None:
+            cancel_cb()
 
-    def _schedule_deferred_tap(self, widget, callback):
+    def _schedule_deferred_tap(self, widget, callback, cancel_callback=None):
         self._cancel_pending_tap()
         self._pending_widget_ref = weakref.ref(widget) if widget is not None else None
         self._pending_callback = callback
+        self._pending_cancel_callback = cancel_callback
         self._pending_stroke_id = self._last_phys_stroke_id
         self._pending_timer.start(self._coalesce_gap_ms)
 
     def _fire_pending_tap(self):
         cb = self._pending_callback
+        cancel_cb = self._pending_cancel_callback
         w_ref = self._pending_widget_ref
         stroke_id = self._pending_stroke_id
         self._pending_widget_ref = None
         self._pending_callback = None
+        self._pending_cancel_callback = None
         self._pending_stroke_id = -1
         if cb is None or self._phys_active or stroke_id != self._last_phys_stroke_id:
+            if cancel_cb is not None:
+                cancel_cb()
             return
         if self._gesture_suppressed or self._last_phys_suppressed or self.is_scroller_scrolling():
+            if cancel_cb is not None:
+                cancel_cb()
             return
         if self._is_blocked_by_overlay():
+            if cancel_cb is not None:
+                cancel_cb()
             return
         if w_ref is not None:
             w = w_ref()
@@ -858,7 +872,7 @@ class TouchTapGuard(QObject):
                 self._suppressed = True
         return not self._suppressed
 
-    def consume_release(self, global_pos, widget=None, callback=None):
+    def consume_release(self, global_pos, widget=None, callback=None, cancel_callback=None):
         """Return 'allow', 'defer', or 'suppress' for a button release."""
         self.attach_window_observer()
         if self._is_blocked_by_overlay():
@@ -874,7 +888,7 @@ class TouchTapGuard(QObject):
                 self._cancel_pending_tap()
                 return "suppress"
             if callback is not None and self._last_phys_dur_ms < self._min_tap_hold_ms:
-                self._schedule_deferred_tap(widget, callback)
+                self._schedule_deferred_tap(widget, callback, cancel_callback=cancel_callback)
                 return "defer"
             return "allow"
 
@@ -894,6 +908,28 @@ class TouchTapGuard(QObject):
     def should_suppress_release(self, global_pos):
         return self.consume_release(global_pos) == "suppress"
 
+    def _send_viewport_release(self, obj, local_pos, global_pos, modifiers):
+        if obj is None:
+            return
+        try:
+            release_ev = QMouseEvent(
+                QEvent.MouseButtonRelease,
+                local_pos,
+                global_pos,
+                Qt.LeftButton,
+                Qt.NoButton,
+                modifiers,
+            )
+        except RuntimeError:
+            return
+        self._forwarding = True
+        try:
+            QApplication.sendEvent(obj, release_ev)
+        except RuntimeError:
+            pass
+        finally:
+            self._forwarding = False
+
     def eventFilter(self, obj, event):
         etype = event.type()
         if etype in (QEvent.Show, QEvent.ParentChange, QEvent.ShowToParent, QEvent.WindowActivate, QEvent.Paint):
@@ -909,21 +945,35 @@ class TouchTapGuard(QObject):
         elif etype == QEvent.MouseMove and (event.buttons() & Qt.LeftButton):
             self.on_move(event.globalPos())
         elif etype == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton:
-            if self.should_suppress_release(event.globalPos()):
-                cancel_pos = QPoint(-1, -1)
-                cancel_ev = QMouseEvent(
-                    QEvent.MouseButtonRelease,
-                    cancel_pos,
-                    obj.mapToGlobal(cancel_pos),
-                    Qt.LeftButton,
-                    Qt.NoButton,
-                    event.modifiers(),
-                )
-                self._forwarding = True
-                try:
-                    QApplication.sendEvent(obj, cancel_ev)
-                finally:
-                    self._forwarding = False
+            local_pos = QPoint(event.pos())
+            global_pos = QPoint(event.globalPos())
+            modifiers = event.modifiers()
+            obj_ref = weakref.ref(obj)
+
+            def _replay_release():
+                target = obj_ref()
+                if target is not None:
+                    self._send_viewport_release(target, local_pos, global_pos, modifiers)
+
+            def _cancel_release():
+                target = obj_ref()
+                if target is not None:
+                    cancel_pos = QPoint(-1, -1)
+                    self._send_viewport_release(
+                        target, cancel_pos, target.mapToGlobal(cancel_pos), modifiers
+                    )
+
+            decision = self.consume_release(
+                global_pos,
+                widget=obj,
+                callback=_replay_release,
+                cancel_callback=_cancel_release,
+            )
+            if decision == "suppress":
+                _cancel_release()
+                event.accept()
+                return True
+            if decision == "defer":
                 event.accept()
                 return True
         return False
