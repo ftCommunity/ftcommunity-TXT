@@ -34,7 +34,7 @@ setup_fontconfig_cache()
 start_launcher()
 {
   # /opt/ftc is precompiled at build time; user apps write __pycache__ on rw /home
-  sudo -u ftc PYTHONWARNINGS=ignore::DeprecationWarning PYTHONPATH=/opt/ftc /opt/ftc/launcher.py
+  sudo -u ftc PYTHONPATH=/opt/ftc /opt/ftc/launcher.py
 }
 
 set_locale
