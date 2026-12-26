@@ -1324,7 +1324,7 @@ class Launcher(TouchApplication):
         if self.app_is_running():
             self.app_process.kill()
             try:
-                self.app_process.wait(timeout=2)
+                self.app_process.wait()
             except Exception:
                 pass
 
