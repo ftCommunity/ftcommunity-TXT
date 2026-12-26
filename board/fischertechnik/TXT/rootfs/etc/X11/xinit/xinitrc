@@ -25,6 +25,10 @@ start_vnc()
 
 setup_fontconfig_cache()
 {
+  # /var/cache/fontconfig is temporary and unfortunately auto-created
+  # if it does not exist. The below logic creates a permanent folder
+  # and symlinks to it. A better solution would be to make /var/cache
+  # not user-writable.
   if [ -d /home/ftc ] && mkdir -p /home/ftc/.cache/fontconfig 2>/dev/null; then
     chown ftc:ftc /home/ftc/.cache /home/ftc/.cache/fontconfig 2>/dev/null || true
     ln -sfn /home/ftc/.cache/fontconfig /var/cache/fontconfig
