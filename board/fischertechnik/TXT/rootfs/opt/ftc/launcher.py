@@ -12,7 +12,8 @@ import platform
 import xml.etree.ElementTree as ET
 
 from TouchStyle import TouchDialog, TouchApplication, \
-    BUTTON_THREAD, getScreenSize, BusyAnimation
+    BUTTON_THREAD, getScreenSize, BusyAnimation, \
+    TouchTapGuard, configure_touch_scroller
 
 from PyQt5.QtCore import *
 from PyQt5.QtGui import *
@@ -745,6 +746,35 @@ class AppIcon(QToolButton):
         # set when the tap-and-hold gesture has opened the popup, so the
         # mouse release ending the long press must not launch the app
         self._longpress = False
+        self._tap_guard = None
+
+    def _get_tap_guard(self):
+        if self._tap_guard is None:
+            parent = self.parentWidget()
+            scroll_area = None
+            while parent is not None:
+                if isinstance(parent, QScrollArea):
+                    scroll_area = parent
+                    break
+                parent = parent.parentWidget()
+            guard = getattr(scroll_area, "_touch_tap_guard", None) if scroll_area is not None else None
+            if guard is None:
+                scroller = getattr(scroll_area, "scroller", None) if scroll_area is not None else None
+                if scroller is None and scroll_area is not None:
+                    for target in (scroll_area.viewport(), scroll_area):
+                        if QScroller.hasScroller(target):
+                            scroller = QScroller.scroller(target)
+                            break
+                guard = TouchTapGuard(
+                    scroll_area,
+                    scroller=scroller,
+                    max_tap_distance=10,
+                    parent=scroll_area or self,
+                )
+                if scroll_area is not None:
+                    scroll_area._touch_tap_guard = guard
+            self._tap_guard = guard
+        return self._tap_guard
 
     def resizeEvent(self, event):
         # elide the name to the available width. At this point the widget
@@ -764,6 +794,7 @@ class AppIcon(QToolButton):
         for g in event.activeGestures():
             if g.state() == Qt.GestureFinished:
                 self._longpress = True
+                self._get_tap_guard().mark_suppressed()
                 self.setDown(False)
                 # get all the app details from the IconGrid
                 popup = AppPopup(self)
@@ -778,14 +809,37 @@ class AppIcon(QToolButton):
         # a fresh press always starts a normal click cycle; this also
         # clears a stale flag when the popup grabbed the release
         self._longpress = False
+        if event.button() == Qt.LeftButton:
+            if not self._get_tap_guard().on_press(event.globalPos()):
+                event.ignore()
+                return
         QToolButton.mousePressEvent(self, event)
+
+    def mouseMoveEvent(self, event):
+        if event.buttons() & Qt.LeftButton:
+            if not self._get_tap_guard().on_move(event.globalPos()):
+                self.setDown(False)
+                event.ignore()
+                return
+        QToolButton.mouseMoveEvent(self, event)
 
     def mouseReleaseEvent(self, event):
         if self._longpress:
             # the release ends a long press; do not emit clicked
             self._longpress = False
+            self.setDown(False)
             event.accept()
             return
+        if event.button() == Qt.LeftButton:
+            decision = self._get_tap_guard().consume_release(
+                event.globalPos(),
+                widget=self,
+                callback=self.click,
+            )
+            if decision != "allow":
+                self.setDown(False)
+                event.accept()
+                return
         QToolButton.mouseReleaseEvent(self, event)
 
         
@@ -1058,7 +1112,7 @@ class VerticalScrollArea(QScrollArea):
         self.setFrameStyle(QFrame.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        QScroller.grabGesture(self, QScroller.LeftMouseButtonGesture);
+        self.scroller = configure_touch_scroller(self.viewport(), scroll_area=self)
         self.setWidget(content)
 
         
