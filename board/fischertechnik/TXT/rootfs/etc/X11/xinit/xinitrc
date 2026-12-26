@@ -9,7 +9,11 @@ set_locale()
 
 set_background()
 {
-  xsetroot -solid '#5c96cc'
+  if [ -f /etc/X11/xinit/loading.xbm ]; then
+    xsetroot -bitmap /etc/X11/xinit/loading.xbm -fg '#ffffff' -bg '#5c96cc'
+  else
+    xsetroot -solid '#5c96cc'
+  fi
 }
 
 start_vnc()
