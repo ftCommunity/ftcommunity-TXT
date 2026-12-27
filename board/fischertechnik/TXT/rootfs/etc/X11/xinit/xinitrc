@@ -9,8 +9,9 @@ set_locale()
 
 set_background()
 {
-  if [ -f /etc/X11/xinit/loading.xbm ]; then
-    xsetroot -bitmap /etc/X11/xinit/loading.xbm -fg '#ffffff' -bg '#5c96cc'
+  if [ -f /etc/X11/xinit/psplash-100.png ] && command -v fbv >/dev/null 2>&1; then
+    xsetroot -solid '#000000'
+    fbv -c -u -i -y /etc/X11/xinit/psplash-100.png </dev/null >/dev/null 2>&1
   else
     xsetroot -solid '#5c96cc'
   fi
