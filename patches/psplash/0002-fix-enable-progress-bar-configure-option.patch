@@ -1,0 +1,30 @@
+Fix AC_ARG_ENABLE handling so that --enable-progress-bar and
+--enable-startup-msg do not disable the respective feature.
+
+The 3rd argument of AC_ARG_ENABLE runs whenever the option is passed,
+regardless of whether it was given as --enable-xxx or --disable-xxx.
+Buildroot 2025.02 unconditionally passes '--enable-progress-bar' and
+'--enable-startup-msg', which resulted in -DPSPLASH_DISABLE_PROGRESS_BAR
+being defined and the progress bar silently compiled out: the PROGRESS
+fifo command became a no-op. Use $enableval to only act on --disable-xxx.
+
+--- a/configure.ac
++++ b/configure.ac
+@@ -31,7 +31,7 @@
+ 
+ AC_ARG_ENABLE([startup-msg],
+     AS_HELP_STRING([--disable-startup-msg], [Disable text banner output on startup]),
+-    [disable_startup_msg=true],
++    [AS_IF([test "x$enableval" = "xno"], [disable_startup_msg=true])],
+     [disable_startup_msg=false])
+ AS_IF([test x$disable_startup_msg = xtrue], [
+     EXTRA_GCC_FLAGS="$EXTRA_GCC_FLAGS -DPSPLASH_DISABLE_STARTUP_MSG"
+@@ -39,7 +39,7 @@
+ 
+ AC_ARG_ENABLE([progress-bar],
+     AS_HELP_STRING([--disable-progress-bar], [Disable progress bar]),
+-    [disable_progress_bar=true],
++    [AS_IF([test "x$enableval" = "xno"], [disable_progress_bar=true])],
+     [disable_progress_bar=false])
+ AS_IF([test x$disable_progress_bar = xtrue], [
+     EXTRA_GCC_FLAGS="$EXTRA_GCC_FLAGS -DPSPLASH_DISABLE_PROGRESS_BAR"
