@@ -530,9 +530,9 @@ class TouchTapGuard(QObject):
     """Track pointer displacement, dropouts, and scroll state to reject swipe-triggered taps."""
 
     DEFAULT_MAX_TAP_DISTANCE = 10
-    DEFAULT_MIN_TAP_HOLD_MS = 110
-    DEFAULT_COALESCE_GAP_MS = 140
-    DEFAULT_POST_DRAG_COOLDOWN_MS = 250
+    DEFAULT_MIN_TAP_HOLD_MS = 80
+    DEFAULT_COALESCE_GAP_MS = 90
+    DEFAULT_POST_DRAG_COOLDOWN_MS = 120
 
     def __init__(
         self,
@@ -998,6 +998,8 @@ def configure_touch_scroller(
             drag_distance_px * 0.0254 / dpi,
         )
     props.setScrollMetric(QScrollerProperties.MaximumClickThroughVelocity, 0.0)
+    if hasattr(QScrollerProperties, "Fps30"):
+        props.setScrollMetric(QScrollerProperties.FrameRate, QScrollerProperties.Fps30)
     scroller.setScrollerProperties(props)
     area = scroll_area
     if area is None and isinstance(widget.parentWidget(), QAbstractScrollArea):
