@@ -183,23 +183,37 @@ class StatusBar(QWidget):
         self._pixmap_cache = {}
         self._last_snapshot = None
         self._cached_time = ""
+        self._cached_wlan_ip = ""
         self._cached_pixmaps = []
         self._refresh_state(repaint=False)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._refresh_state)
         self.timer.start(3000) # check plugins/clock periodically; repaint only on change
 
+    def _get_wlan_ip(self):
+        wlan = self.plugins.get("wlan")
+        if wlan is None:
+            return ""
+        try:
+            if wlan.get_operstate() == "up":
+                return wlan.get_ip() or ""
+        except Exception:
+            pass
+        return ""
+
     def _refresh_state(self, repaint=True):
         time_str = QLocale().toString(QTime.currentTime(), QLocale.ShortFormat)
+        wlan_ip = self._get_wlan_ip()
         raw_icons = []
         for name in sorted(self.plugins):
             data = self.plugins[name].icon()
             raw_icons.append(tuple(data) if data else None)
-        snapshot = (time_str, tuple(raw_icons))
+        snapshot = (time_str, wlan_ip, tuple(raw_icons))
         if snapshot == self._last_snapshot:
             return
         self._last_snapshot = snapshot
         self._cached_time = time_str
+        self._cached_wlan_ip = wlan_ip
         pixmaps = []
         for key in raw_icons:
             if key is not None:
@@ -225,12 +239,33 @@ class StatusBar(QWidget):
         painter.fillRect(self.rect(), self.palette().color(self.backgroundRole()))
         # draw the time at the very right
         painter.drawText(QRect(QPoint(0, 0), self.size()),
-              Qt.AlignRight, self._cached_time)
+              Qt.AlignRight | Qt.AlignVCenter, self._cached_time)
         # draw all cached plugin icons from the left
         x = 0
         for icon in self._cached_pixmaps:
             painter.drawPixmap(x, 0, icon)
             x += icon.width()
+        # draw WLAN IP address between icons and clock when connected
+        if self._cached_wlan_ip:
+            time_w = painter.fontMetrics().width(self._cached_time)
+            avail_x = x + 4
+            avail_w = self.width() - avail_x - time_w - 4
+            if avail_w > 20:
+                ip_font = QFont(painter.font())
+                ip_font.setBold(False)
+                ip_font.setPixelSize(12)
+                painter.setFont(ip_font)
+                fm = painter.fontMetrics()
+                if fm.width(self._cached_wlan_ip) > avail_w:
+                    ip_font.setPixelSize(11)
+                    painter.setFont(ip_font)
+                    fm = painter.fontMetrics()
+                ip_text = fm.elidedText(self._cached_wlan_ip, Qt.ElideRight, avail_w)
+                painter.drawText(
+                    QRect(avail_x, 0, avail_w, self.height()),
+                    Qt.AlignCenter,
+                    ip_text,
+                )
         painter.end()
 
     def update(self):
