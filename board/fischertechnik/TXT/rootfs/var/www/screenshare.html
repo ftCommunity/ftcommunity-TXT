@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="cache-control" content="no-cache, no-store, must-revalidate" />
+  <title>TXT Live Control – Screenshare, I/O &amp; Camera</title>
+  <link rel="stylesheet" href="txt.css" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 10px 28px;
+      font-size: 11pt;
+    }
+    .topbar {
+      width: 100%;
+      max-width: 1180px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      background: rgba(12, 34, 64, 0.52);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 14px;
+      padding: 8px 14px;
+    }
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-title h1 {
+      margin: 0;
+      font-size: 18pt;
+      line-height: 1.1;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: bold;
+      font-size: 9.5pt;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.28);
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #adb5bd;
+    }
+    .dot.live { background: #51cf66; box-shadow: 0 0 8px #51cf66; }
+    .dot.paused { background: #fcc419; }
+    .dot.err { background: #ff6b6b; }
+    .stats {
+      font-family: monospace;
+      font-size: 8.8pt;
+      opacity: 0.9;
+    }
+
+    button.btn, a.btn {
+      appearance: none;
+      text-decoration: none;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 9.5pt;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.08s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    button.btn:hover, a.btn:hover { background: rgba(255, 255, 255, 0.24); }
+    button.btn:active { transform: scale(0.97); }
+    button.btn.active { background: #228be6; border-color: #74c0fc; }
+    button.btn.primary { background: #2f9e44; border-color: #69db7c; }
+    button.btn.danger { background: #c92a2a; border-color: #ff8787; }
+    button.btn.danger:hover { background: #e03131; }
+    button.btn.small { padding: 4px 7px; font-size: 8.5pt; border-radius: 7px; }
+
+    /* Realistic TXT Controller Chassis */
+    .txt-chassis {
+      background: linear-gradient(165deg, #2b2f36 0%, #17191d 58%, #101215 100%);
+      border-radius: 26px;
+      border: 2px solid #414752;
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.14);
+      padding: 14px 16px 18px;
+      display: grid;
+      grid-template-columns: 245px auto 255px;
+      gap: 14px;
+      align-items: start;
+      max-width: 1180px;
+      width: 100%;
+    }
+    @media (max-width: 980px) {
+      .txt-chassis {
+        grid-template-columns: 1fr;
+        justify-items: center;
+      }
+      .io-col { width: 100%; max-width: 420px; }
+    }
+
+    .io-col {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      border-radius: 16px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .col-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 9.5pt;
+      font-weight: bold;
+      color: #dee2e6;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .io-disabled {
+      opacity: 0.48;
+      pointer-events: none;
+    }
+
+    /* Inputs I1..I8 & Counters C1..C4 */
+    .inp-row {
+      display: grid;
+      grid-template-columns: 14px 26px 1fr 78px;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.28);
+      border-radius: 8px;
+      padding: 4px 6px;
+      font-size: 9pt;
+    }
+    .socket-led {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #343a40;
+      border: 2px solid #6c757d;
+      transition: background 0.12s, box-shadow 0.12s;
+    }
+    .socket-led.on {
+      background: #51cf66;
+      border-color: #b2f2bb;
+      box-shadow: 0 0 8px #51cf66;
+    }
+    .socket-led.analog {
+      background: #fcc419;
+      border-color: #ffec99;
+      box-shadow: 0 0 6px #fcc419;
+    }
+    .pin-label {
+      font-weight: bold;
+      color: #74c0fc;
+      font-family: monospace;
+      font-size: 9.5pt;
+    }
+    .inp-val {
+      font-family: monospace;
+      font-weight: bold;
+      color: #f8f9fa;
+      text-align: right;
+      padding-right: 4px;
+    }
+    select.mode-sel {
+      background: #1f242b;
+      color: #e9ecef;
+      border: 1px solid #495057;
+      border-radius: 6px;
+      font-size: 8pt;
+      padding: 2px 3px;
+      cursor: pointer;
+    }
+    .cnt-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .cnt-card {
+      background: rgba(0, 0, 0, 0.30);
+      border-radius: 8px;
+      padding: 5px 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 9pt;
+    }
+    .cnt-val {
+      font-family: monospace;
+      font-weight: bold;
+      color: #ffe066;
+    }
+
+    /* Center TXT Screen Column */
+    .center-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .txt-top-ports {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 8pt;
+      font-family: monospace;
+      color: #868e96;
+      padding: 0 10px 8px;
+    }
+    .cam-lens-deco {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #495057, #0b0c0e 70%);
+      border: 2px solid #343a40;
+    }
+    .screen-wrap {
+      position: relative;
+      background: #000;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 4px solid #0b0c0e;
+      box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.9), 0 0 0 1px #3a3f47;
+      line-height: 0;
+      touch-action: none;
+    }
+    #screen {
+      display: block;
+      width: 320px;
+      height: 427px;
+      image-rendering: pixelated;
+      cursor: pointer;
+    }
+    #screen.readonly { cursor: default; }
+    .ripple {
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      margin-left: -13px;
+      margin-top: -13px;
+      border-radius: 50%;
+      border: 3px solid rgba(252, 206, 4, 0.95);
+      background: rgba(252, 206, 4, 0.25);
+      pointer-events: none;
+      transform: scale(0.4);
+      opacity: 1;
+      transition: transform 0.28s ease-out, opacity 0.28s ease-out;
+    }
+    .txt-logo-bottom {
+      margin-top: 10px;
+      text-align: center;
+      color: #adb5bd;
+      font-size: 9pt;
+      letter-spacing: 0.4px;
+    }
+    .txt-logo-bottom strong {
+      display: block;
+      color: #dee2e6;
+      font-size: 10pt;
+      margin-top: 1px;
+    }
+    .power-row {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 8.5pt;
+      color: #868e96;
+    }
+    .power-led {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #a5d8ff, #228be6 60%, #1864ab);
+      box-shadow: 0 0 14px rgba(51, 154, 240, 0.9);
+      border: 2px solid #495057;
+    }
+
+    /* Outputs M1..M4 / O1..O8 */
+    .motor-card {
+      background: rgba(0, 0, 0, 0.30);
+      border-radius: 10px;
+      padding: 7px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .motor-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .motor-label {
+      font-family: monospace;
+      font-weight: bold;
+      color: #ffa94d;
+      font-size: 10pt;
+    }
+    .motor-val {
+      font-family: monospace;
+      font-size: 8.8pt;
+      color: #e9ecef;
+      min-width: 44px;
+      text-align: right;
+    }
+    .motor-btns {
+      display: flex;
+      gap: 4px;
+    }
+    .motor-btns button {
+      padding: 3px 8px;
+      font-size: 9pt;
+      border-radius: 6px;
+    }
+    input[type="range"].pwm-slider {
+      width: 100%;
+      accent-color: #ff922b;
+      cursor: pointer;
+    }
+    .out-row {
+      display: grid;
+      grid-template-columns: 28px 1fr 40px 36px;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.28);
+      border-radius: 8px;
+      padding: 4px 6px;
+      font-size: 9pt;
+    }
+
+    /* USB Camera Section */
+    .cam-panel {
+      margin-top: 14px;
+      max-width: 1180px;
+      width: 100%;
+      background: rgba(12, 34, 64, 0.52);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 16px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .cam-view {
+      display: none;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      width: 100%;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .cam-view.open { display: flex; }
+    #camImg {
+      width: 320px;
+      height: 240px;
+      object-fit: contain;
+      background: #0b0c0e;
+      border-radius: 10px;
+      border: 2px solid #495057;
+    }
+    .hint { font-size: 8.8pt; opacity: 0.85; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand-title">
+      <h1><div class="outline"><font color="red">fischer</font><font color="#046ab4">technik</font>&nbsp;<font color="#fcce04">TXT</font></div></h1>
+      <span class="badge"><span class="dot" id="statusDot"></span><span id="statusText">Connecting…</span></span>
+      <span class="stats" id="statsText">–</span>
+    </div>
+
+    <div class="toolbar">
+      <button class="btn primary" id="ioToggleBtn">Connect I/O</button>
+      <button class="btn" id="pauseBtn">Pause</button>
+      <button class="btn active" id="touchBtn" title="Remote touch control on display">Touch: ON</button>
+      <button class="btn" id="zoomBtn">Zoom: 1.33&times;</button>
+      <button class="btn" id="fpsBtn">6 FPS</button>
+      <button class="btn" id="shotBtn">PNG</button>
+      <a class="btn" href="/">&larr; Home</a>
+    </div>
+  </div>
+
+  <!-- Realistic TXT Controller Mockup with Live Screen + I/O -->
+  <div class="txt-chassis">
+    <!-- LEFT SIDE: Inputs I1..I8 & Counters C1..C4 -->
+    <div class="io-col">
+      <div class="col-head">
+        <span>Inputs I1–I8</span>
+        <span class="hint" id="ioStateHint">Disconnected</span>
+      </div>
+      <div id="inputsWrap" class="io-disabled"></div>
+
+      <div class="col-head" style="margin-top:4px;">
+        <span>Counters C1–C4</span>
+      </div>
+      <div id="countersWrap" class="cnt-grid io-disabled"></div>
+    </div>
+
+    <!-- CENTER: Live 240x320 TXT Display -->
+    <div class="center-col">
+      <div class="txt-top-ports">
+        <span>USB2</span>
+        <span class="cam-lens-deco" title="TXT Status"></span>
+        <span>SD</span>
+      </div>
+      <div class="screen-wrap" id="screenWrap">
+        <canvas id="screen" width="240" height="320"></canvas>
+      </div>
+      <div class="txt-logo-bottom">
+        fischertechnik
+        <strong>ROBOTICS TXT Controller</strong>
+      </div>
+      <div class="power-row">
+        <span>9V OUT</span>
+        <span class="power-led" title="ON/OFF"></span>
+        <span>9V IN</span>
+      </div>
+    </div>
+
+    <!-- RIGHT SIDE: Outputs M1..M4 / O1..O8 -->
+    <div class="io-col">
+      <div class="col-head">
+        <span>Outputs</span>
+        <div style="display:flex;gap:4px;">
+          <button class="btn small active" id="modeMotorBtn">M1–M4</button>
+          <button class="btn small" id="modeOutBtn">O1–O8</button>
+        </div>
+      </div>
+
+      <div id="outputsWrap" class="io-disabled" style="display:flex;flex-direction:column;gap:7px;"></div>
+
+      <button class="btn danger" id="stopAllBtn" style="margin-top:4px;justify-content:center;" disabled>
+        &#9632; STOP ALL
+      </button>
+    </div>
+  </div>
+
+  <!-- USB Camera Panel -->
+  <div class="cam-panel">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <strong>USB Camera (/dev/video0):</strong>
+      <span class="badge"><span class="dot" id="camDot"></span><span id="camStatusText">Checking…</span></span>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button class="btn" id="camToggleBtn">Show Camera</button>
+      <button class="btn" id="camCheckBtn">Rescan</button>
+    </div>
+    <div class="cam-view" id="camView">
+      <img id="camImg" alt="USB camera live view" />
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div class="hint">Live MJPEG stream directly from the USB camera attached to the TXT.</div>
+        <div class="hint">Automatically releases the camera when hidden.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      /* ==================== 1. LIVE SCREENSHARE ==================== */
+      const W = 240, H = 320;
+      const canvas = document.getElementById("screen");
+      const wrap = document.getElementById("screenWrap");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const imgData = ctx.createImageData(W, H);
+      const rgba = imgData.data;
+
+      const statusDot = document.getElementById("statusDot");
+      const statusText = document.getElementById("statusText");
+      const statsText = document.getElementById("statsText");
+      const pauseBtn = document.getElementById("pauseBtn");
+      const touchBtn = document.getElementById("touchBtn");
+      const zoomBtn = document.getElementById("zoomBtn");
+      const fpsBtn = document.getElementById("fpsBtn");
+      const shotBtn = document.getElementById("shotBtn");
+
+      const zoomLevels = [1, 1.33, 1.67, 2];
+      let zoomIdx = 1;
+      const fpsLevels = [3, 6, 10];
+      let fpsIdx = 1;
+      let paused = false;
+      let touchEnabled = true;
+      let abortCtrl = null;
+      let frameCount = 0, byteCount = 0, lastStatsAt = performance.now();
+
+      const lut5 = new Uint8Array(32);
+      const lut6 = new Uint8Array(64);
+      for (let i = 0; i < 32; i++) lut5[i] = (i * 255 + 15) / 31 | 0;
+      for (let i = 0; i < 64; i++) lut6[i] = (i * 255 + 31) / 63 | 0;
+
+      function setStatus(cls, txt) {
+        statusDot.className = "dot " + cls;
+        statusText.textContent = txt;
+      }
+
+      function renderRgb565(bytes) {
+        if (bytes.length < W * H * 2) return;
+        let si = 0, di = 0;
+        for (let i = 0; i < W * H; i++) {
+          const px = bytes[si++] | (bytes[si++] << 8);
+          rgba[di++] = lut5[(px >> 11) & 31];
+          rgba[di++] = lut6[(px >> 5) & 63];
+          rgba[di++] = lut5[px & 31];
+          rgba[di++] = 255;
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      async function inflateZlib(compressed) {
+        const ds = new DecompressionStream("deflate");
+        const writer = ds.writable.getWriter();
+        writer.write(compressed);
+        writer.close();
+        const reader = ds.readable.getReader();
+        const parts = [];
+        let total = 0;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          parts.push(value);
+          total += value.length;
+        }
+        const out = new Uint8Array(total);
+        let off = 0;
+        for (const p of parts) { out.set(p, off); off += p.length; }
+        return out;
+      }
+
+      function concatBytes(a, b) {
+        if (!a.length) return b;
+        const out = new Uint8Array(a.length + b.length);
+        out.set(a, 0); out.set(b, a.length);
+        return out;
+      }
+
+      function stopStream() {
+        if (abortCtrl) { abortCtrl.abort(); abortCtrl = null; }
+      }
+
+      async function startStream() {
+        stopStream();
+        if (paused) return;
+        if (typeof DecompressionStream === "undefined") {
+          setStatus("err", "Browser unsupported");
+          return;
+        }
+        abortCtrl = new AbortController();
+        setStatus("", "Connecting…");
+        try {
+          const resp = await fetch("screenshare_stream.py?fps=" + fpsLevels[fpsIdx] + "&t=" + Date.now(), {
+            signal: abortCtrl.signal, cache: "no-store"
+          });
+          if (!resp.ok || !resp.body) throw new Error("HTTP " + resp.status);
+          setStatus("live", "Live");
+          const reader = resp.body.getReader();
+          let buf = new Uint8Array(0);
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf = concatBytes(buf, value);
+            while (buf.length >= 4) {
+              const len = ((buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3]) >>> 0;
+              if (len === 0) { buf = buf.subarray(4); continue; }
+              if (buf.length < 4 + len) break;
+              const payload = buf.slice(4, 4 + len);
+              buf = buf.subarray(4 + len);
+              const raw = await inflateZlib(payload);
+              renderRgb565(raw);
+              frameCount++; byteCount += len;
+              const now = performance.now();
+              if (now - lastStatsAt >= 1000) {
+                const dt = (now - lastStatsAt) / 1000;
+                statsText.textContent = (frameCount / dt).toFixed(1) + " FPS · " + (byteCount / 1024 / dt).toFixed(0) + " KB/s";
+                frameCount = 0; byteCount = 0; lastStatsAt = now;
+              }
+            }
+          }
+        } catch (e) {
+          if (e && e.name === "AbortError") return;
+          setStatus("err", "Reconnecting…");
+        }
+        if (!paused) setTimeout(startStream, 1200);
+      }
+
+      pauseBtn.addEventListener("click", () => {
+        paused = !paused;
+        if (paused) {
+          stopStream();
+          setStatus("paused", "Paused");
+          pauseBtn.textContent = "Resume";
+        } else {
+          pauseBtn.textContent = "Pause";
+          startStream();
+        }
+      });
+
+      touchBtn.addEventListener("click", () => {
+        touchEnabled = !touchEnabled;
+        touchBtn.textContent = touchEnabled ? "Touch: ON" : "Touch: OFF";
+        touchBtn.classList.toggle("active", touchEnabled);
+        canvas.classList.toggle("readonly", !touchEnabled);
+      });
+
+      zoomBtn.addEventListener("click", () => {
+        zoomIdx = (zoomIdx + 1) % zoomLevels.length;
+        const z = zoomLevels[zoomIdx];
+        canvas.style.width = Math.round(W * z) + "px";
+        canvas.style.height = Math.round(H * z) + "px";
+        zoomBtn.textContent = "Zoom: " + z + "×";
+      });
+
+      fpsBtn.addEventListener("click", () => {
+        fpsIdx = (fpsIdx + 1) % fpsLevels.length;
+        fpsBtn.textContent = fpsLevels[fpsIdx] + " FPS";
+        if (!paused) startStream();
+      });
+
+      shotBtn.addEventListener("click", () => {
+        const a = document.createElement("a");
+        const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+        a.download = "txt-screenshot-" + ts + ".png";
+        a.href = canvas.toDataURL("image/png");
+        a.click();
+      });
+
+      function showRipple(cx, cy) {
+        const rect = wrap.getBoundingClientRect();
+        const el = document.createElement("div");
+        el.className = "ripple";
+        el.style.left = (cx - rect.left) + "px";
+        el.style.top = (cy - rect.top) + "px";
+        wrap.appendChild(el);
+        requestAnimationFrame(() => { el.style.transform = "scale(1.5)"; el.style.opacity = "0"; });
+        setTimeout(() => el.remove(), 300);
+      }
+
+      function canvasCoords(ev) {
+        const r = canvas.getBoundingClientRect();
+        return [
+          Math.max(0, Math.min(W - 1, Math.round(((ev.clientX - r.left) / r.width) * W))),
+          Math.max(0, Math.min(H - 1, Math.round(((ev.clientY - r.top) / r.height) * H)))
+        ];
+      }
+
+      async function sendTouch(payload) {
+        try {
+          await fetch("screenshare_input.py", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+        } catch (_) {}
+      }
+
+      let dragPts = null;
+      canvas.addEventListener("pointerdown", (ev) => {
+        if (!touchEnabled || ev.button !== 0) return;
+        canvas.setPointerCapture(ev.pointerId);
+        dragPts = [canvasCoords(ev)];
+        showRipple(ev.clientX, ev.clientY);
+      });
+      canvas.addEventListener("pointermove", (ev) => {
+        if (!dragPts) return;
+        const pt = canvasCoords(ev), prev = dragPts[dragPts.length - 1];
+        if (Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) >= 4) dragPts.push(pt);
+      });
+      function finishPointer(ev) {
+        if (!dragPts) return;
+        const pts = dragPts; dragPts = null;
+        const endPt = canvasCoords(ev);
+        if (Math.hypot(endPt[0] - pts[0][0], endPt[1] - pts[0][1]) < 10) {
+          sendTouch({ action: "tap", x: endPt[0], y: endPt[1] });
+        } else {
+          pts.push(endPt);
+          sendTouch({ action: "drag", points: pts });
+        }
+      }
+      canvas.addEventListener("pointerup", finishPointer);
+      canvas.addEventListener("pointercancel", () => { dragPts = null; });
+
+      /* ==================== 2. TXT IO CONTROL ==================== */
+      const ioToggleBtn = document.getElementById("ioToggleBtn");
+      const ioStateHint = document.getElementById("ioStateHint");
+      const inputsWrap = document.getElementById("inputsWrap");
+      const countersWrap = document.getElementById("countersWrap");
+      const outputsWrap = document.getElementById("outputsWrap");
+      const modeMotorBtn = document.getElementById("modeMotorBtn");
+      const modeOutBtn = document.getElementById("modeOutBtn");
+      const stopAllBtn = document.getElementById("stopAllBtn");
+
+      let ioConnected = false;
+      let outputIsMotor = true;
+      let ioHttpBase = null;
+      let ioEventSource = null;
+
+      async function ioApi(payload) {
+        // Use direct zero-fork HTTP bridge when connected, CGI only for initial status/connect
+        const useDirect = ioHttpBase && payload.action !== "status" && payload.action !== "connect";
+        const url = useDirect ? (ioHttpBase + "/api") : "txt_io_api.py";
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          cache: "no-store"
+        });
+        return await resp.json();
+      }
+
+      // Build I1..I8 DOM
+      const inpEls = [];
+      for (let i = 1; i <= 8; i++) {
+        const row = document.createElement("div");
+        row.className = "inp-row";
+        row.innerHTML =
+          '<span class="socket-led"></span>' +
+          '<span class="pin-label">I' + i + '</span>' +
+          '<span class="inp-val">–</span>' +
+          '<select class="mode-sel">' +
+            '<option value="switch">Switch</option>' +
+            '<option value="voltage">Volt</option>' +
+            '<option value="resistor">Ohm</option>' +
+            '<option value="ultrasonic">US cm</option>' +
+          '</select>';
+        const sel = row.querySelector("select");
+        sel.addEventListener("change", async () => {
+          if (!ioConnected) return;
+          const res = await ioApi({ action: "set_input_mode", input: i, mode: sel.value });
+          if (res.connected) applyIoState(res);
+        });
+        inputsWrap.appendChild(row);
+        inpEls.push({
+          led: row.querySelector(".socket-led"),
+          val: row.querySelector(".inp-val"),
+          sel
+        });
+      }
+
+      // Build C1..C4 DOM
+      const cntEls = [];
+      for (let i = 1; i <= 4; i++) {
+        const card = document.createElement("div");
+        card.className = "cnt-card";
+        card.innerHTML =
+          '<span class="pin-label">C' + i + '</span>' +
+          '<span class="cnt-val">0</span>' +
+          '<button class="btn small" title="Reset counter">&#8634;</button>';
+        card.querySelector("button").addEventListener("click", async () => {
+          if (!ioConnected) return;
+          const res = await ioApi({ action: "reset_counter", counter: i });
+          if (res.connected) applyIoState(res);
+        });
+        countersWrap.appendChild(card);
+        cntEls.push(card.querySelector(".cnt-val"));
+      }
+
+      // Build M1..M4 or O1..O8 DOM
+      let motorEls = [];
+      let outEls = [];
+
+      function renderOutputsUI() {
+        outputsWrap.innerHTML = "";
+        motorEls = [];
+        outEls = [];
+        modeMotorBtn.classList.toggle("active", outputIsMotor);
+        modeOutBtn.classList.toggle("active", !outputIsMotor);
+
+        if (outputIsMotor) {
+          for (let m = 1; m <= 4; m++) {
+            const card = document.createElement("div");
+            card.className = "motor-card";
+            card.innerHTML =
+              '<div class="motor-top">' +
+                '<span class="motor-label">M' + m + '</span>' +
+                '<div class="motor-btns">' +
+                  '<button class="btn small" data-dir="-512">&#9664;</button>' +
+                  '<button class="btn small" data-dir="0">&#9632;</button>' +
+                  '<button class="btn small" data-dir="512">&#9654;</button>' +
+                '</div>' +
+                '<span class="motor-val">0</span>' +
+              '</div>' +
+              '<input type="range" class="pwm-slider" min="-512" max="512" step="32" value="0" />';
+            const slider = card.querySelector("input");
+            const valEl = card.querySelector(".motor-val");
+            const sendM = async (spd) => {
+              slider.value = spd;
+              valEl.textContent = spd;
+              if (!ioConnected) return;
+              await ioApi({ action: "set_motor", motor: m, speed: spd });
+            };
+            card.querySelectorAll("button").forEach((b) => {
+              b.addEventListener("click", () => sendM(parseInt(b.dataset.dir, 10)));
+            });
+            let lastSliderSend = 0;
+            slider.addEventListener("input", () => {
+              valEl.textContent = slider.value;
+              const now = performance.now();
+              if (ioConnected && now - lastSliderSend > 75) {
+                lastSliderSend = now;
+                ioApi({ action: "set_motor", motor: m, speed: parseInt(slider.value, 10) });
+              }
+            });
+            slider.addEventListener("change", () => sendM(parseInt(slider.value, 10)));
+            outputsWrap.appendChild(card);
+            motorEls.push({ slider, valEl });
+          }
+        } else {
+          for (let o = 1; o <= 8; o++) {
+            const row = document.createElement("div");
+            row.className = "out-row";
+            row.innerHTML =
+              '<span class="motor-label">O' + o + '</span>' +
+              '<input type="range" class="pwm-slider" min="0" max="512" step="32" value="0" />' +
+              '<span class="motor-val">0</span>' +
+              '<button class="btn small">ON</button>';
+            const slider = row.querySelector("input");
+            const valEl = row.querySelector(".motor-val");
+            const btn = row.querySelector("button");
+            const sendO = async (val) => {
+              slider.value = val;
+              valEl.textContent = val;
+              btn.textContent = val > 0 ? "OFF" : "ON";
+              btn.classList.toggle("active", val > 0);
+              if (!ioConnected) return;
+              await ioApi({ action: "set_output", output: o, pwm: val });
+            };
+            let lastSliderSend = 0;
+            slider.addEventListener("input", () => {
+              valEl.textContent = slider.value;
+              const now = performance.now();
+              if (ioConnected && now - lastSliderSend > 75) {
+                lastSliderSend = now;
+                ioApi({ action: "set_output", output: o, pwm: parseInt(slider.value, 10) });
+              }
+            });
+            slider.addEventListener("change", () => sendO(parseInt(slider.value, 10)));
+            btn.addEventListener("click", () => sendO(parseInt(slider.value, 10) > 0 ? 0 : 512));
+            outputsWrap.appendChild(row);
+            outEls.push({ slider, valEl, btn });
+          }
+        }
+      }
+
+      renderOutputsUI();
+
+      function setIoUiConnected(conn) {
+        ioConnected = conn;
+        ioToggleBtn.textContent = conn ? "Disconnect I/O" : "Connect I/O";
+        ioToggleBtn.classList.toggle("primary", !conn);
+        ioToggleBtn.classList.toggle("danger", conn);
+        ioStateHint.textContent = conn ? "Connected" : "Disconnected";
+        inputsWrap.classList.toggle("io-disabled", !conn);
+        countersWrap.classList.toggle("io-disabled", !conn);
+        outputsWrap.classList.toggle("io-disabled", !conn);
+        stopAllBtn.disabled = !conn;
+      }
+
+      function formatInputVal(val, mode) {
+        if (mode === "switch") return val ? "ON (1)" : "OFF (0)";
+        if (mode === "voltage") return val + " mV";
+        if (mode === "resistor") return val + " Ω";
+        if (mode === "ultrasonic") return val + " cm";
+        return String(val);
+      }
+
+      function applyIoState(st) {
+        if (typeof st.camera === "boolean") updateCamBadge(st.camera);
+        if (!st.connected) {
+          setIoUiConnected(false);
+          return;
+        }
+        setIoUiConnected(true);
+        const vals = st.inputs || [];
+        const modes = st.input_modes || [];
+        for (let i = 0; i < 8; i++) {
+          const m = modes[i] || "switch";
+          const v = vals[i] || 0;
+          inpEls[i].val.textContent = formatInputVal(v, m);
+          if (document.activeElement !== inpEls[i].sel) inpEls[i].sel.value = m;
+          inpEls[i].led.className = "socket-led" + (m === "switch" ? (v ? " on" : "") : (v > 0 ? " analog" : ""));
+        }
+        const cnts = st.counters || [];
+        for (let i = 0; i < 4; i++) cntEls[i].textContent = cnts[i] || 0;
+
+        if (outputIsMotor && st.motors) {
+          for (let i = 0; i < 4; i++) {
+            if (document.activeElement !== motorEls[i].slider) {
+              motorEls[i].slider.value = st.motors[i];
+              motorEls[i].valEl.textContent = st.motors[i];
+            }
+          }
+        } else if (!outputIsMotor && st.pwm) {
+          for (let i = 0; i < 8; i++) {
+            if (document.activeElement !== outEls[i].slider) {
+              outEls[i].slider.value = st.pwm[i];
+              outEls[i].valEl.textContent = st.pwm[i];
+              outEls[i].btn.textContent = st.pwm[i] > 0 ? "OFF" : "ON";
+              outEls[i].btn.classList.toggle("active", st.pwm[i] > 0);
+            }
+          }
+        }
+      }
+
+      function startPolling(port) {
+        stopPolling();
+        ioHttpBase = "http://" + location.hostname + ":" + (port || 8088);
+        ioEventSource = new EventSource(ioHttpBase + "/events");
+        ioEventSource.onmessage = (ev) => {
+          try {
+            applyIoState(JSON.parse(ev.data));
+          } catch (_) {}
+        };
+        ioEventSource.onerror = () => {
+          if (!ioConnected) stopPolling();
+        };
+      }
+      function stopPolling() {
+        if (ioEventSource) {
+          ioEventSource.close();
+          ioEventSource = null;
+        }
+        ioHttpBase = null;
+      }
+
+      ioToggleBtn.addEventListener("click", async () => {
+        ioToggleBtn.disabled = true;
+        try {
+          if (!ioConnected) {
+            ioStateHint.textContent = "Connecting…";
+            const res = await ioApi({ action: "connect" });
+            applyIoState(res);
+            if (res.connected) startPolling(res.http_port);
+          } else {
+            const base = ioHttpBase;
+            stopPolling();
+            if (base) {
+              try {
+                await fetch(base + "/api", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "disconnect" })
+                });
+              } catch (_) {}
+            } else {
+              await ioApi({ action: "disconnect" });
+            }
+            setIoUiConnected(false);
+          }
+        } finally {
+          ioToggleBtn.disabled = false;
+        }
+      });
+
+      modeMotorBtn.addEventListener("click", async () => {
+        if (outputIsMotor) return;
+        outputIsMotor = true;
+        renderOutputsUI();
+        if (ioConnected) applyIoState(await ioApi({ action: "set_output_mode", motor_mode: true }));
+      });
+      modeOutBtn.addEventListener("click", async () => {
+        if (!outputIsMotor) return;
+        outputIsMotor = false;
+        renderOutputsUI();
+        if (ioConnected) applyIoState(await ioApi({ action: "set_output_mode", motor_mode: false }));
+      });
+
+      stopAllBtn.addEventListener("click", async () => {
+        if (!ioConnected) return;
+        applyIoState(await ioApi({ action: "stop_all" }));
+      });
+
+      /* ==================== 3. USB CAMERA ==================== */
+      const camDot = document.getElementById("camDot");
+      const camStatusText = document.getElementById("camStatusText");
+      const camToggleBtn = document.getElementById("camToggleBtn");
+      const camCheckBtn = document.getElementById("camCheckBtn");
+      const camView = document.getElementById("camView");
+      const camImg = document.getElementById("camImg");
+
+      let camAvailable = false;
+      let camOpen = false;
+
+      function updateCamBadge(avail) {
+        camAvailable = avail;
+        camDot.className = "dot " + (avail ? "live" : "");
+        camStatusText.textContent = avail ? "Camera detected (/dev/video0)" : "No USB camera connected";
+        camToggleBtn.disabled = !avail && !camOpen;
+      }
+
+      async function checkInitialStatus() {
+        try {
+          const res = await ioApi({ action: "status" });
+          updateCamBadge(!!res.camera);
+          if (res.connected) {
+            applyIoState(res);
+            startPolling(res.http_port);
+          }
+        } catch (_) {
+          updateCamBadge(false);
+        }
+      }
+
+      camCheckBtn.addEventListener("click", checkInitialStatus);
+
+      camToggleBtn.addEventListener("click", () => {
+        camOpen = !camOpen;
+        if (camOpen) {
+          camView.classList.add("open");
+          camImg.src = "camera_stream.py?fps=6&t=" + Date.now();
+          camToggleBtn.textContent = "Hide Camera";
+          camToggleBtn.classList.add("active");
+        } else {
+          camView.classList.remove("open");
+          camImg.removeAttribute("src");
+          camToggleBtn.textContent = "Show Camera";
+          camToggleBtn.classList.remove("active");
+        }
+      });
+
+      window.addEventListener("beforeunload", () => {
+        stopStream();
+        stopPolling();
+        if (camOpen) camImg.removeAttribute("src");
+      });
+
+      startStream();
+      checkInitialStatus();
+    })();
+  </script>
+</body>
+</html>
