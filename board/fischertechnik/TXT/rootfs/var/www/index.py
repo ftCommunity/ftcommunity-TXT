@@ -3,7 +3,6 @@
 #
 import html
 import os
-import socket
 from applist import print_apptable
 
 
@@ -21,9 +20,7 @@ def _read_fw_version():
 
 
 fw_ver = _read_fw_version()
-hostname = socket.gethostname()
-meta_badge = f"FW {html.escape(fw_ver)}" if fw_ver else "Community Edition"
-host_badge = html.escape(hostname)
+meta_badge = f"FW {html.escape(fw_ver)}" if fw_ver else ""
 www_dir = os.path.dirname(os.path.realpath(__file__))
 
 tool_cards = []
@@ -81,17 +78,14 @@ print(f"""<!DOCTYPE html>
   <link rel="icon" href="/favicon.ico" type="image/x-icon" />
   <style>
     :root {{
-      --bg-top: #18293d;
-      --bg-bot: #0b131e;
-      --panel: rgba(15, 23, 42, 0.88);
-      --card: #0f172a;
-      --card-hover: rgba(56, 189, 248, 0.12);
-      --border: rgba(255, 255, 255, 0.14);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --ok: #22c55e;
-      --warn: #facc15;
+      --panel: rgba(8, 38, 76, 0.48);
+      --card: rgba(255, 255, 255, 0.12);
+      --card-hover: rgba(255, 255, 255, 0.22);
+      --border: rgba(255, 255, 255, 0.24);
+      --text: #ffffff;
+      --muted: rgba(255, 255, 255, 0.8);
+      --accent: #fcce04;
+      --ok: #4ade80;
     }}
 
     * {{ box-sizing: border-box; }}
@@ -102,7 +96,8 @@ print(f"""<!DOCTYPE html>
       min-height: 100%;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: var(--text);
-      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bot) 100%);
+      background: linear-gradient(to bottom, #448acc 0%, #5c96cc 20%, #0c6acc 100%);
+      background-repeat: no-repeat;
       background-attachment: fixed;
     }}
 
@@ -112,7 +107,8 @@ print(f"""<!DOCTYPE html>
       justify-content: space-between;
       gap: 10px;
       padding: 12px 18px;
-      background: var(--panel);
+      background: rgba(6, 36, 74, 0.52);
+      backdrop-filter: blur(6px);
       border-bottom: 1px solid var(--border);
       flex-wrap: wrap;
       position: sticky;
@@ -123,36 +119,56 @@ print(f"""<!DOCTYPE html>
     .brand {{
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       flex-wrap: wrap;
     }}
 
     .brand h1 {{
       margin: 0;
-      font-size: 18px;
-      font-weight: 700;
-      letter-spacing: 0.2px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
       white-space: nowrap;
+      text-shadow:
+        1.5px  0px 0 #fff,
+       -1.5px  0px 0 #fff,
+        0px  1.5px 0 #fff,
+        0px -1.5px 0 #fff,
+       -1.5px -1.5px 0 #fff,
+        1.5px -1.5px 0 #fff,
+       -1.5px  1.5px 0 #fff,
+        1.5px  1.5px 0 #fff,
+        3px 3px 6px rgba(0, 0, 0, 0.45);
     }}
 
-    .ft-r {{ color: #f87171; }}
-    .ft-b {{ color: #60a5fa; }}
-    .ft-y {{ color: #facc15; }}
+    .ft-r {{ color: red; }}
+    .ft-b {{ color: #046ab4; }}
+    .ft-y {{ color: #fcce04; }}
 
     .pill {{
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 600;
-      color: #cbd5e1;
-      padding: 3px 10px;
+      color: #ffffff;
+      padding: 4px 11px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.34);
       white-space: nowrap;
       text-decoration: none;
     }}
     a.pill:hover {{
-      background: rgba(255, 255, 255, 0.16);
-      color: #fff;
+      background: rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+    }}
+    .pill-ftc {{
+      color: #fcce04;
+      background: rgba(252, 206, 4, 0.18);
+      border-color: rgba(252, 206, 4, 0.65);
+      font-weight: 700;
+    }}
+    a.pill-ftc:hover {{
+      background: rgba(252, 206, 4, 0.3);
+      color: #fff08a;
     }}
 
     main {{
@@ -385,11 +401,10 @@ print(f"""<!DOCTYPE html>
   <header>
     <div class="brand">
       <h1><span class="ft-r">fischer</span><span class="ft-b">technik</span> <span class="ft-y">TXT</span></h1>
-      <a class="pill" style="color:#7dd3fc;border-color:rgba(56,189,248,0.4);background:rgba(56,189,248,0.14);" href="https://github.com/ftCommunity/ftcommunity-TXT" target="_blank" rel="noopener">ftCommunity &middot; community edition</a>
+      <a class="pill pill-ftc" href="https://github.com/ftCommunity/ftcommunity-TXT" target="_blank" rel="noopener">ftCommunity &middot; community edition</a>
     </div>
     <div class="brand">
-      <span class="pill">{meta_badge}</span>
-      <span class="pill">{host_badge}</span>
+      {f'<span class="pill">{meta_badge}</span>' if meta_badge else ''}
     </div>
   </header>
 
