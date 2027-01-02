@@ -385,10 +385,12 @@ print(f"""<!DOCTYPE html>
   <header>
     <div class="brand">
       <h1><span class="ft-r">fischer</span><span class="ft-b">technik</span> <span class="ft-y">TXT</span></h1>
+      <a class="pill" style="color:#7dd3fc;border-color:rgba(56,189,248,0.4);background:rgba(56,189,248,0.14);" href="https://github.com/ftCommunity/ftcommunity-TXT" target="_blank" rel="noopener">ftCommunity &middot; community edition</a>
+    </div>
+    <div class="brand">
       <span class="pill">{meta_badge}</span>
       <span class="pill">{host_badge}</span>
     </div>
-    <a class="pill" href="https://github.com/ftCommunity/ftcommunity-TXT" target="_blank" rel="noopener">ftCommunity GitHub &nearr;</a>
   </header>
 
   <main>
