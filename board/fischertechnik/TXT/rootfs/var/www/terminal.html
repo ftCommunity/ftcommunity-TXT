@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>fischertechnik TXT – Web Terminal</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <style>
+    :root {
+      --bg-top: #18293d;
+      --bg-bot: #0b131e;
+      --panel: #111827;
+      --border: rgba(255, 255, 255, 0.14);
+      --term-bg: #0d1117;
+      --term-fg: #e6edf3;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #facc15;
+      --err: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #f1f5f9;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bot) 100%);
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: rgba(15, 23, 42, 0.85);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+    }
+
+    .brand .ft-r { color: #f87171; }
+    .brand .ft-b { color: #60a5fa; }
+    .brand .ft-y { color: #facc15; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+    .dot.err { background: var(--err); }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn, a.btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f1f5f9;
+      padding: 5px 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      line-height: 1.2;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .btn:hover, a.btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+    .btn:active { transform: translateY(1px); }
+
+    .term-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 12px 6px 12px;
+    }
+
+    #term-container {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      background: var(--term-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 8px 10px;
+      cursor: text;
+      outline: none;
+    }
+
+    #term-container:focus-within {
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+
+    #term-screen {
+      margin: 0;
+      padding: 0;
+      font-family: "JetBrains Mono", "Fira Code", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+      font-size: 14px;
+      line-height: 1.32;
+      color: var(--term-fg);
+      white-space: pre;
+      tab-size: 8;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .t-line {
+      min-height: 1.32em;
+      height: 1.32em;
+      white-space: pre;
+    }
+
+    .t-cur {
+      background: #e6edf3;
+      color: #0d1117;
+      border-radius: 1px;
+    }
+
+    @keyframes blink {
+      0%, 49% { background: #e6edf3; color: #0d1117; }
+      50%, 100% { background: transparent; color: inherit; }
+    }
+    #term-container.focused .t-cur {
+      animation: blink 1.05s step-end infinite;
+    }
+
+    #hidden-input {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .quickbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 12px 8px 12px;
+      flex-shrink: 0;
+      overflow-x: auto;
+    }
+
+    .quick-keys {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: nowrap;
+    }
+
+    .qbtn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-family: monospace;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .qbtn:hover { background: rgba(255, 255, 255, 0.17); }
+    .qbtn:active { background: rgba(56, 189, 248, 0.35); }
+
+    .dim-info {
+      font-size: 12px;
+      color: #94a3b8;
+      white-space: nowrap;
+      font-family: monospace;
+    }
+
+    #measure {
+      position: fixed;
+      left: -9999px;
+      top: -9999px;
+      visibility: hidden;
+      white-space: pre;
+      font-family: "JetBrains Mono", "Fira Code", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+      font-size: 14px;
+      line-height: 1.32;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1><span class="ft-r">fischer</span><span class="ft-b">technik</span> <span class="ft-y">TXT</span> Terminal</h1>
+      <span class="badge"><span id="status-dot" class="dot"></span><span id="status-text">Connecting...</span></span>
+    </div>
+    <div class="nav-actions">
+      <a class="btn" href="index.py">&larr; Home</a>
+      <button class="btn" id="btn-font-dec" title="Decrease font size">A&minus;</button>
+      <button class="btn" id="btn-font-inc" title="Increase font size">A+</button>
+      <button class="btn" id="btn-paste" title="Paste from clipboard">Paste</button>
+      <button class="btn" id="btn-clear" title="Clear screen">Clear</button>
+      <button class="btn" id="btn-reconnect" title="Start a new shell session">Reconnect</button>
+    </div>
+  </header>
+
+  <div class="term-wrap">
+    <div id="term-container" tabindex="0" aria-label="TXT Web Terminal">
+      <div id="term-screen"></div>
+    </div>
+    <textarea id="hidden-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+  </div>
+
+  <div class="quickbar">
+    <div class="quick-keys">
+      <button class="qbtn" data-seq="&#x09;">Tab</button>
+      <button class="qbtn" data-seq="&#x1b;">Esc</button>
+      <button class="qbtn" data-seq="&#x03;">Ctrl+C</button>
+      <button class="qbtn" data-seq="&#x04;">Ctrl+D</button>
+      <button class="qbtn" data-seq="&#x0c;">Ctrl+L</button>
+      <button class="qbtn" data-seq="&#x1b;[A">&uarr;</button>
+      <button class="qbtn" data-seq="&#x1b;[B">&darr;</button>
+      <button class="qbtn" data-seq="&#x1b;[D">&larr;</button>
+      <button class="qbtn" data-seq="&#x1b;[C">&rarr;</button>
+      <button class="qbtn" data-seq="|">|</button>
+      <button class="qbtn" data-seq="/">/</button>
+      <button class="qbtn" data-seq="~">~</button>
+    </div>
+    <div class="dim-info" id="dim-info">80 &times; 24</div>
+  </div>
+
+  <span id="measure">MMMMMMMMMM</span>
+
+  <script>
+  (function () {
+    "use strict";
+
+    // Standard 16 ANSI colors (GitHub Dark inspired)
+    const ANSI16 = [
+      "#484f58", "#ff7b72", "#3fb950", "#d29922",
+      "#58a6ff", "#bc8cff", "#39c5cf", "#b1bac4",
+      "#6e7681", "#ffa198", "#56d364", "#e3b341",
+      "#79c0ff", "#d2a8ff", "#56d4dd", "#f0f6fc"
+    ];
+
+    function color256(n) {
+      if (n < 0 || n > 255) return null;
+      if (n < 16) return ANSI16[n];
+      if (n < 232) {
+        const idx = n - 16;
+        const r = Math.floor(idx / 36);
+        const g = Math.floor((idx % 36) / 6);
+        const b = idx % 6;
+        const c = (v) => (v === 0 ? 0 : 55 + v * 40);
+        return `rgb(${c(r)},${c(g)},${c(b)})`;
+      }
+      const v = 8 + (n - 232) * 10;
+      return `rgb(${v},${v},${v})`;
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    class VT100Terminal {
+      constructor(cols, rows) {
+        this.cols = cols;
+        this.rows = rows;
+        this.maxScrollback = 800;
+        this.scrollback = [];
+        this.altScreen = false;
+        this.savedMain = null;
+        this.reset();
+      }
+
+      _blankAttr() {
+        return { fg: null, bg: null, bold: false, dim: false, italic: false, ul: false, inv: false };
+      }
+
+      _cloneAttr(a) {
+        return { fg: a.fg, bg: a.bg, bold: a.bold, dim: a.dim, italic: a.italic, ul: a.ul, inv: a.inv };
+      }
+
+      _sameAttr(a, b) {
+        return a.fg === b.fg && a.bg === b.bg && a.bold === b.bold &&
+               a.dim === b.dim && a.italic === b.italic && a.ul === b.ul && a.inv === b.inv;
+      }
+
+      _makeLine(cols) {
+        const arr = new Array(cols);
+        const attr = this._blankAttr();
+        for (let i = 0; i < cols; i++) arr[i] = { ch: " ", a: attr };
+        return arr;
+      }
+
+      reset() {
+        this.grid = [];
+        for (let r = 0; r < this.rows; r++) this.grid.push(this._makeLine(this.cols));
+        this.cx = 0;
+        this.cy = 0;
+        this.attr = this._blankAttr();
+        this.savedCursor = { cx: 0, cy: 0, attr: this._blankAttr() };
+        this.scrollTop = 0;
+        this.scrollBottom = this.rows - 1;
+        this.showCursor = true;
+        this.wrapPending = false;
+        this.state = 0; // 0=normal, 1=ESC, 2=CSI, 3=OSC, 4=charset
+        this.csiBuf = "";
+        this.oscBuf = "";
+      }
+
+      resize(cols, rows) {
+        cols = Math.max(20, Math.min(300, cols));
+        rows = Math.max(5, Math.min(120, rows));
+        if (cols === this.cols && rows === this.rows) return;
+        const newGrid = [];
+        for (let r = 0; r < rows; r++) {
+          const line = this._makeLine(cols);
+          if (r < this.grid.length) {
+            const copyLen = Math.min(cols, this.grid[r].length);
+            for (let c = 0; c < copyLen; c++) line[c] = this.grid[r][c];
+          }
+          newGrid.push(line);
+        }
+        this.grid = newGrid;
+        this.cols = cols;
+        this.rows = rows;
+        this.cx = Math.min(this.cx, cols - 1);
+        this.cy = Math.min(this.cy, rows - 1);
+        this.scrollTop = 0;
+        this.scrollBottom = rows - 1;
+        this.wrapPending = false;
+      }
+
+      clearAll() {
+        this.scrollback = [];
+        for (let r = 0; r < this.rows; r++) this.grid[r] = this._makeLine(this.cols);
+        this.cx = 0;
+        this.cy = 0;
+        this.wrapPending = false;
+      }
+
+      _scrollUp(n = 1) {
+        for (let i = 0; i < n; i++) {
+          const removed = this.grid.splice(this.scrollTop, 1)[0];
+          if (!this.altScreen && this.scrollTop === 0 && this.scrollBottom === this.rows - 1) {
+            this.scrollback.push(removed);
+            if (this.scrollback.length > this.maxScrollback) this.scrollback.shift();
+          }
+          this.grid.splice(this.scrollBottom, 0, this._makeLine(this.cols));
+        }
+      }
+
+      _scrollDown(n = 1) {
+        for (let i = 0; i < n; i++) {
+          this.grid.splice(this.scrollBottom, 1);
+          this.grid.splice(this.scrollTop, 0, this._makeLine(this.cols));
+        }
+      }
+
+      _newline() {
+        this.wrapPending = false;
+        if (this.cy === this.scrollBottom) {
+          this._scrollUp(1);
+        } else if (this.cy < this.rows - 1) {
+          this.cy++;
+        }
+      }
+
+      _putChar(ch) {
+        if (this.wrapPending) {
+          this.cx = 0;
+          this._newline();
+        }
+        this.grid[this.cy][this.cx] = { ch, a: this._cloneAttr(this.attr) };
+        if (this.cx === this.cols - 1) {
+          this.wrapPending = true;
+        } else {
+          this.cx++;
+        }
+      }
+
+      write(text) {
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          const code = text.charCodeAt(i);
+
+          if (this.state === 3) {
+            // OSC sequence: terminated by BEL (0x07) or ESC \
+            if (code === 0x07) {
+              this.state = 0;
+              this.oscBuf = "";
+            } else if (code === 0x1b) {
+              this.state = 5; // expect '\'
+            } else {
+              this.oscBuf += ch;
+              if (this.oscBuf.length > 512) { this.state = 0; this.oscBuf = ""; }
+            }
+            continue;
+          }
+          if (this.state === 5) {
+            this.state = 0;
+            this.oscBuf = "";
+            continue;
+          }
+          if (this.state === 4) {
+            // Charset designation ESC ( X
+            this.state = 0;
+            continue;
+          }
+          if (this.state === 1) {
+            // After ESC
+            if (ch === "[") {
+              this.state = 2;
+              this.csiBuf = "";
+            } else if (ch === "]") {
+              this.state = 3;
+              this.oscBuf = "";
+            } else if (ch === "(" || ch === ")" || ch === "*" || ch === "+") {
+              this.state = 4;
+            } else if (ch === "7") {
+              this.savedCursor = { cx: this.cx, cy: this.cy, attr: this._cloneAttr(this.attr) };
+              this.state = 0;
+            } else if (ch === "8") {
+              this.cx = Math.min(this.cols - 1, this.savedCursor.cx);
+              this.cy = Math.min(this.rows - 1, this.savedCursor.cy);
+              this.attr = this._cloneAttr(this.savedCursor.attr);
+              this.wrapPending = false;
+              this.state = 0;
+            } else if (ch === "M") {
+              // Reverse Index
+              this.wrapPending = false;
+              if (this.cy === this.scrollTop) this._scrollDown(1);
+              else if (this.cy > 0) this.cy--;
+              this.state = 0;
+            } else if (ch === "D") {
+              this._newline();
+              this.state = 0;
+            } else if (ch === "E") {
+              this.cx = 0;
+              this._newline();
+              this.state = 0;
+            } else if (ch === "c") {
+              this.reset();
+            } else {
+              this.state = 0;
+            }
+            continue;
+          }
+          if (this.state === 2) {
+            // Inside CSI
+            if (code >= 0x40 && code <= 0x7e) {
+              this._execCsi(this.csiBuf, ch);
+              this.state = 0;
+              this.csiBuf = "";
+            } else {
+              this.csiBuf += ch;
+              if (this.csiBuf.length > 64) { this.state = 0; this.csiBuf = ""; }
+            }
+            continue;
+          }
+
+          // Normal state
+          if (code === 0x1b) {
+            this.state = 1;
+          } else if (code === 0x0d) {
+            this.cx = 0;
+            this.wrapPending = false;
+          } else if (code === 0x0a || code === 0x0b || code === 0x0c) {
+            this._newline();
+          } else if (code === 0x08) {
+            this.wrapPending = false;
+            if (this.cx > 0) this.cx--;
+          } else if (code === 0x09) {
+            this.wrapPending = false;
+            const nextTab = (Math.floor(this.cx / 8) + 1) * 8;
+            this.cx = Math.min(this.cols - 1, nextTab);
+          } else if (code === 0x07 || code < 0x20 || code === 0x7f) {
+            // ignore non-printable controls
+          } else {
+            this._putChar(ch);
+          }
+        }
+      }
+
+      _execCsi(rawParams, cmd) {
+        const priv = rawParams.startsWith("?");
+        const clean = priv ? rawParams.slice(1) : rawParams;
+        const parts = clean === "" ? [] : clean.split(";").map((x) => parseInt(x, 10));
+        const p = (idx, def) => (parts.length > idx && !isNaN(parts[idx]) ? parts[idx] : def);
+        const p1 = (idx, def) => {
+          const v = p(idx, def);
+          return v === 0 ? def : v;
+        };
+
+        if (priv) {
+          if (cmd === "h" || cmd === "l") {
+            const enable = cmd === "h";
+            for (const mode of parts) {
+              if (mode === 25) {
+                this.showCursor = enable;
+              } else if (mode === 1049 || mode === 47 || mode === 1047) {
+                if (enable && !this.altScreen) {
+                  this.savedMain = {
+                    grid: this.grid,
+                    cx: this.cx,
+                    cy: this.cy,
+                    attr: this._cloneAttr(this.attr),
+                    scrollTop: this.scrollTop,
+                    scrollBottom: this.scrollBottom,
+                  };
+                  this.altScreen = true;
+                  this.grid = [];
+                  for (let r = 0; r < this.rows; r++) this.grid.push(this._makeLine(this.cols));
+                  this.cx = 0;
+                  this.cy = 0;
+                  this.scrollTop = 0;
+                  this.scrollBottom = this.rows - 1;
+                  this.wrapPending = false;
+                } else if (!enable && this.altScreen && this.savedMain) {
+                  this.grid = this.savedMain.grid;
+                  this.cx = Math.min(this.cols - 1, this.savedMain.cx);
+                  this.cy = Math.min(this.rows - 1, this.savedMain.cy);
+                  this.attr = this.savedMain.attr;
+                  this.scrollTop = this.savedMain.scrollTop;
+                  this.scrollBottom = this.savedMain.scrollBottom;
+                  this.savedMain = null;
+                  this.altScreen = false;
+                  this.wrapPending = false;
+                }
+              }
+            }
+          }
+          return;
+        }
+
+        switch (cmd) {
+          case "A":
+            this.cy = Math.max(0, this.cy - p1(0, 1));
+            this.wrapPending = false;
+            break;
+          case "B":
+          case "e":
+            this.cy = Math.min(this.rows - 1, this.cy + p1(0, 1));
+            this.wrapPending = false;
+            break;
+          case "C":
+          case "a":
+            this.cx = Math.min(this.cols - 1, this.cx + p1(0, 1));
+            this.wrapPending = false;
+            break;
+          case "D":
+            this.cx = Math.max(0, this.cx - p1(0, 1));
+            this.wrapPending = false;
+            break;
+          case "E":
+            this.cy = Math.min(this.rows - 1, this.cy + p1(0, 1));
+            this.cx = 0;
+            this.wrapPending = false;
+            break;
+          case "F":
+            this.cy = Math.max(0, this.cy - p1(0, 1));
+            this.cx = 0;
+            this.wrapPending = false;
+            break;
+          case "G":
+          case "`":
+            this.cx = Math.max(0, Math.min(this.cols - 1, p1(0, 1) - 1));
+            this.wrapPending = false;
+            break;
+          case "d":
+            this.cy = Math.max(0, Math.min(this.rows - 1, p1(0, 1) - 1));
+            this.wrapPending = false;
+            break;
+          case "H":
+          case "f":
+            this.cy = Math.max(0, Math.min(this.rows - 1, p1(0, 1) - 1));
+            this.cx = Math.max(0, Math.min(this.cols - 1, p1(1, 1) - 1));
+            this.wrapPending = false;
+            break;
+          case "J": {
+            const m = p(0, 0);
+            const blank = () => ({ ch: " ", a: this._cloneAttr(this.attr) });
+            if (m === 0) {
+              for (let c = this.cx; c < this.cols; c++) this.grid[this.cy][c] = blank();
+              for (let r = this.cy + 1; r < this.rows; r++) this.grid[r] = this._makeLine(this.cols);
+            } else if (m === 1) {
+              for (let r = 0; r < this.cy; r++) this.grid[r] = this._makeLine(this.cols);
+              for (let c = 0; c <= this.cx; c++) this.grid[this.cy][c] = blank();
+            } else if (m === 2 || m === 3) {
+              for (let r = 0; r < this.rows; r++) this.grid[r] = this._makeLine(this.cols);
+              if (m === 3) this.scrollback = [];
+            }
+            break;
+          }
+          case "K": {
+            const m = p(0, 0);
+            const blank = () => ({ ch: " ", a: this._cloneAttr(this.attr) });
+            if (m === 0) {
+              for (let c = this.cx; c < this.cols; c++) this.grid[this.cy][c] = blank();
+            } else if (m === 1) {
+              for (let c = 0; c <= this.cx; c++) this.grid[this.cy][c] = blank();
+            } else if (m === 2) {
+              for (let c = 0; c < this.cols; c++) this.grid[this.cy][c] = blank();
+            }
+            break;
+          }
+          case "X": {
+            const n = p1(0, 1);
+            for (let c = this.cx; c < Math.min(this.cols, this.cx + n); c++) {
+              this.grid[this.cy][c] = { ch: " ", a: this._cloneAttr(this.attr) };
+            }
+            break;
+          }
+          case "L": {
+            const n = p1(0, 1);
+            for (let i = 0; i < n; i++) {
+              if (this.cy >= this.scrollTop && this.cy <= this.scrollBottom) {
+                this.grid.splice(this.scrollBottom, 1);
+                this.grid.splice(this.cy, 0, this._makeLine(this.cols));
+              }
+            }
+            break;
+          }
+          case "M": {
+            const n = p1(0, 1);
+            for (let i = 0; i < n; i++) {
+              if (this.cy >= this.scrollTop && this.cy <= this.scrollBottom) {
+                this.grid.splice(this.cy, 1);
+                this.grid.splice(this.scrollBottom, 0, this._makeLine(this.cols));
+              }
+            }
+            break;
+          }
+          case "@": {
+            const n = p1(0, 1);
+            const row = this.grid[this.cy];
+            for (let i = 0; i < n; i++) {
+              row.splice(this.cx, 0, { ch: " ", a: this._cloneAttr(this.attr) });
+              row.pop();
+            }
+            break;
+          }
+          case "P": {
+            const n = p1(0, 1);
+            const row = this.grid[this.cy];
+            for (let i = 0; i < n; i++) {
+              row.splice(this.cx, 1);
+              row.push({ ch: " ", a: this._cloneAttr(this.attr) });
+            }
+            break;
+          }
+          case "S":
+            this._scrollUp(p1(0, 1));
+            break;
+          case "T":
+            this._scrollDown(p1(0, 1));
+            break;
+          case "r": {
+            const top = Math.max(0, Math.min(this.rows - 1, p1(0, 1) - 1));
+            const bot = Math.max(top, Math.min(this.rows - 1, p1(1, this.rows) - 1));
+            this.scrollTop = top;
+            this.scrollBottom = bot;
+            this.cx = 0;
+            this.cy = 0;
+            this.wrapPending = false;
+            break;
+          }
+          case "s":
+            this.savedCursor = { cx: this.cx, cy: this.cy, attr: this._cloneAttr(this.attr) };
+            break;
+          case "u":
+            this.cx = Math.min(this.cols - 1, this.savedCursor.cx);
+            this.cy = Math.min(this.rows - 1, this.savedCursor.cy);
+            this.attr = this._cloneAttr(this.savedCursor.attr);
+            this.wrapPending = false;
+            break;
+          case "m":
+            this._applySgr(parts.length ? parts : [0]);
+            break;
+        }
+      }
+
+      _applySgr(params) {
+        for (let i = 0; i < params.length; i++) {
+          const v = isNaN(params[i]) ? 0 : params[i];
+          if (v === 0) this.attr = this._blankAttr();
+          else if (v === 1) this.attr.bold = true;
+          else if (v === 2) this.attr.dim = true;
+          else if (v === 3) this.attr.italic = true;
+          else if (v === 4) this.attr.ul = true;
+          else if (v === 7) this.attr.inv = true;
+          else if (v === 22) { this.attr.bold = false; this.attr.dim = false; }
+          else if (v === 23) this.attr.italic = false;
+          else if (v === 24) this.attr.ul = false;
+          else if (v === 27) this.attr.inv = false;
+          else if (v >= 30 && v <= 37) this.attr.fg = ANSI16[v - 30];
+          else if (v === 39) this.attr.fg = null;
+          else if (v >= 40 && v <= 47) this.attr.bg = ANSI16[v - 40];
+          else if (v === 49) this.attr.bg = null;
+          else if (v >= 90 && v <= 97) this.attr.fg = ANSI16[v - 90 + 8];
+          else if (v >= 100 && v <= 107) this.attr.bg = ANSI16[v - 100 + 8];
+          else if (v === 38 || v === 48) {
+            const isFg = v === 38;
+            if (params[i + 1] === 5 && i + 2 < params.length) {
+              const col = color256(params[i + 2]);
+              if (isFg) this.attr.fg = col; else this.attr.bg = col;
+              i += 2;
+            } else if (params[i + 1] === 2 && i + 4 < params.length) {
+              const col = `rgb(${params[i + 2]},${params[i + 3]},${params[i + 4]})`;
+              if (isFg) this.attr.fg = col; else this.attr.bg = col;
+              i += 4;
+            }
+          }
+        }
+      }
+
+      _renderLine(line, cursorCol) {
+        let html = '<div class="t-line">';
+        let runText = "";
+        let runAttr = null;
+        let runIsCur = false;
+
+        const flush = () => {
+          if (!runText) return;
+          const esc = escapeHtml(runText);
+          if (runIsCur) {
+            html += `<span class="t-cur">${esc}</span>`;
+          } else {
+            const styles = [];
+            let fg = runAttr.fg;
+            let bg = runAttr.bg;
+            if (runAttr.inv) {
+              const tmp = fg || "#e6edf3";
+              fg = bg || "#0d1117";
+              bg = tmp;
+            }
+            if (fg) styles.push(`color:${fg}`);
+            if (bg) styles.push(`background:${bg}`);
+            if (runAttr.bold) styles.push("font-weight:700");
+            if (runAttr.dim) styles.push("opacity:0.65");
+            if (runAttr.italic) styles.push("font-style:italic");
+            if (runAttr.ul) styles.push("text-decoration:underline");
+            if (styles.length) html += `<span style="${styles.join(";")}">${esc}</span>`;
+            else html += esc;
+          }
+          runText = "";
+        };
+
+        // Trim trailing default spaces (except up to cursorCol)
+        let lastNonEmpty = cursorCol >= 0 ? cursorCol : -1;
+        for (let c = line.length - 1; c > lastNonEmpty; c--) {
+          const cell = line[c];
+          if (cell.ch !== " " || cell.a.bg || cell.a.inv || cell.a.ul) {
+            lastNonEmpty = c;
+            break;
+          }
+        }
+
+        for (let c = 0; c <= lastNonEmpty; c++) {
+          const cell = line[c];
+          const isCur = c === cursorCol;
+          if (runAttr === null || isCur !== runIsCur || (!isCur && !this._sameAttr(cell.a, runAttr))) {
+            flush();
+            runAttr = cell.a;
+            runIsCur = isCur;
+          }
+          runText += cell.ch;
+        }
+        flush();
+        html += "</div>";
+        return html;
+      }
+
+      renderHtml() {
+        const parts = [];
+        if (!this.altScreen) {
+          for (let i = 0; i < this.scrollback.length; i++) {
+            parts.push(this._renderLine(this.scrollback[i], -1));
+          }
+        }
+        for (let r = 0; r < this.rows; r++) {
+          const curCol = (this.showCursor && r === this.cy) ? this.cx : -1;
+          parts.push(this._renderLine(this.grid[r], curCol));
+        }
+        return parts.join("");
+      }
+    }
+
+    // DOM elements
+    const container = document.getElementById("term-container");
+    const screenEl = document.getElementById("term-screen");
+    const hiddenInput = document.getElementById("hidden-input");
+    const statusDot = document.getElementById("status-dot");
+    const statusText = document.getElementById("status-text");
+    const dimInfo = document.getElementById("dim-info");
+    const measureEl = document.getElementById("measure");
+
+    let fontSize = 14;
+    let daemonBase = "";
+    let sid = null;
+    let eventSource = null;
+    let decoder = new TextDecoder("utf-8");
+    let renderScheduled = false;
+    let inputQueue = "";
+    let inputTimer = null;
+
+    const term = new VT100Terminal(80, 24);
+
+    function setStatus(state, text) {
+      statusDot.className = "dot" + (state === "ok" ? " ok" : state === "err" ? " err" : "");
+      statusText.textContent = text;
+    }
+
+    function scheduleRender() {
+      if (renderScheduled) return;
+      renderScheduled = true;
+      requestAnimationFrame(() => {
+        renderScheduled = false;
+        const atBottom = (container.scrollHeight - container.scrollTop - container.clientHeight) < 30;
+        screenEl.innerHTML = term.renderHtml();
+        if (atBottom) {
+          container.scrollTop = container.scrollHeight;
+        }
+      });
+    }
+
+    function computeSize() {
+      measureEl.style.fontSize = fontSize + "px";
+      screenEl.style.fontSize = fontSize + "px";
+      const rect = measureEl.getBoundingClientRect();
+      const charW = rect.width / 10 || 8.4;
+      const charH = rect.height || (fontSize * 1.32);
+      const innerW = Math.max(160, container.clientWidth - 24);
+      const innerH = Math.max(100, container.clientHeight - 18);
+      const cols = Math.max(30, Math.min(240, Math.floor(innerW / charW)));
+      const rows = Math.max(8, Math.min(80, Math.floor(innerH / charH)));
+      return { cols, rows };
+    }
+
+    let resizeTimer = null;
+    function applyResize(sendRemote = true) {
+      const { cols, rows } = computeSize();
+      dimInfo.textContent = `${cols} \u00d7 ${rows}`;
+      if (cols !== term.cols || rows !== term.rows) {
+        term.resize(cols, rows);
+        scheduleRender();
+        if (sendRemote && sid && daemonBase) {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+            fetch(`${daemonBase}/resize`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ sid, cols, rows }),
+            }).catch(() => {});
+          }, 120);
+        }
+      }
+    }
+
+    function flushInput() {
+      inputTimer = null;
+      if (!inputQueue || !sid || !daemonBase) return;
+      const payload = inputQueue;
+      inputQueue = "";
+      fetch(`${daemonBase}/input`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sid, data: payload }),
+      }).catch(() => {});
+    }
+
+    function sendInput(str) {
+      if (!str || !sid || !daemonBase) return;
+      inputQueue += str;
+      if (!inputTimer) {
+        inputTimer = setTimeout(flushInput, 10);
+      }
+    }
+
+    async function closeCurrentSession() {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+      if (sid && daemonBase) {
+        const oldSid = sid;
+        sid = null;
+        try {
+          await fetch(`${daemonBase}/close`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sid: oldSid }),
+          });
+        } catch (e) {}
+      }
+    }
+
+    async function connect() {
+      await closeCurrentSession();
+      setStatus("warn", "Starting daemon...");
+      term.reset();
+      term.scrollback = [];
+      decoder = new TextDecoder("utf-8");
+      applyResize(false);
+
+      try {
+        const res = await fetch("terminal_api.py", { cache: "no-store" });
+        const info = await res.json();
+        if (!info.ok) throw new Error(info.error || "Daemon error");
+        const proto = location.protocol === "https:" ? "https:" : "http:";
+        daemonBase = `${proto}//${location.hostname}:${info.port}`;
+
+        const startRes = await fetch(`${daemonBase}/start`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cols: term.cols, rows: term.rows }),
+        });
+        const startInfo = await startRes.json();
+        if (!startInfo.ok) throw new Error(startInfo.error || "Failed to start shell");
+        sid = startInfo.sid;
+
+        eventSource = new EventSource(`${daemonBase}/stream?sid=${encodeURIComponent(sid)}`);
+        eventSource.onopen = () => {
+          setStatus("ok", "Connected (ftc@TXT)");
+          focusTerminal();
+        };
+        eventSource.onmessage = (ev) => {
+          try {
+            const obj = JSON.parse(ev.data);
+            if (obj.d) {
+              const bin = atob(obj.d);
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              const text = decoder.decode(bytes, { stream: true });
+              if (text) {
+                term.write(text);
+                scheduleRender();
+              }
+            }
+          } catch (e) {}
+        };
+        eventSource.addEventListener("exit", (ev) => {
+          let code = 0;
+          try { code = JSON.parse(ev.data).code; } catch (e) {}
+          term.write(`\r\n\x1b[33m[Shell exited (code ${code}) - click 'Reconnect']\x1b[0m\r\n`);
+          scheduleRender();
+          setStatus("err", "Exited");
+          if (eventSource) { eventSource.close(); eventSource = null; }
+          sid = null;
+        });
+        eventSource.onerror = () => {
+          if (sid) setStatus("err", "Disconnected");
+        };
+      } catch (err) {
+        setStatus("err", "Error");
+        term.write(`\x1b[31mConnection error: ${err.message}\x1b[0m\r\n`);
+        scheduleRender();
+      }
+    }
+
+    function focusTerminal() {
+      // On touch devices focus hidden textarea so mobile keyboard opens
+      if ("ontouchstart" in window || navigator.maxTouchPoints > 0) {
+        hiddenInput.focus({ preventScroll: true });
+      } else {
+        container.focus({ preventScroll: true });
+      }
+      container.classList.add("focused");
+    }
+
+    container.addEventListener("mousedown", () => {
+      container.classList.add("focused");
+    });
+    container.addEventListener("click", () => {
+      if (!window.getSelection().toString()) {
+        focusTerminal();
+      }
+    });
+    container.addEventListener("focus", () => container.classList.add("focused"));
+    container.addEventListener("blur", () => {
+      if (document.activeElement !== hiddenInput) container.classList.remove("focused");
+    });
+    hiddenInput.addEventListener("blur", () => {
+      if (document.activeElement !== container) container.classList.remove("focused");
+    });
+
+    function mapKeyEvent(e) {
+      // Allow Ctrl+Shift+C / Ctrl+Shift+V or Ctrl+C with text selection
+      if (e.ctrlKey && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === "c" && (e.shiftKey || window.getSelection().toString())) return null;
+        if (k === "v") return null; // let paste event handle it
+        if (k.length === 1 && k >= "a" && k <= "z") {
+          return String.fromCharCode(k.charCodeAt(0) - 96);
+        }
+        if (e.key === "[") return "\x1b";
+        if (e.key === "\\") return "\x1c";
+        if (e.key === "]") return "\x1d";
+        if (e.key === " ") return "\x00";
+      }
+      if (e.metaKey) return null;
+
+      switch (e.key) {
+        case "Enter": return "\r";
+        case "Backspace": return "\x7f";
+        case "Tab": return "\t";
+        case "Escape": return "\x1b";
+        case "ArrowUp": return "\x1b[A";
+        case "ArrowDown": return "\x1b[B";
+        case "ArrowRight": return "\x1b[C";
+        case "ArrowLeft": return "\x1b[D";
+        case "Home": return "\x1b[H";
+        case "End": return "\x1b[F";
+        case "Insert": return "\x1b[2~";
+        case "Delete": return "\x1b[3~";
+        case "PageUp": return "\x1b[5~";
+        case "PageDown": return "\x1b[6~";
+        case "F1": return "\x1bOP";
+        case "F2": return "\x1bOQ";
+        case "F3": return "\x1bOR";
+        case "F4": return "\x1bOS";
+        case "F5": return "\x1b[15~";
+        case "F6": return "\x1b[17~";
+        case "F7": return "\x1b[18~";
+        case "F8": return "\x1b[19~";
+        case "F9": return "\x1b[20~";
+        case "F10": return "\x1b[21~";
+        case "F11": return "\x1b[23~";
+        case "F12": return "\x1b[24~";
+      }
+
+      if (e.key.length === 1 && !e.ctrlKey) {
+        return e.altKey ? ("\x1b" + e.key) : e.key;
+      }
+      return null;
+    }
+
+    function onKeyDown(e) {
+      if (e.isComposing || e.key === "Process") return;
+      const seq = mapKeyEvent(e);
+      if (seq !== null) {
+        e.preventDefault();
+        sendInput(seq);
+      }
+    }
+
+    container.addEventListener("keydown", onKeyDown);
+    hiddenInput.addEventListener("keydown", onKeyDown);
+    hiddenInput.addEventListener("input", () => {
+      if (hiddenInput.value) {
+        sendInput(hiddenInput.value);
+        hiddenInput.value = "";
+      }
+    });
+
+    function handlePaste(e) {
+      const text = (e.clipboardData || window.clipboardData)?.getData("text");
+      if (text) {
+        e.preventDefault();
+        sendInput(text.replace(/\r?\n/g, "\r"));
+      }
+    }
+    container.addEventListener("paste", handlePaste);
+    hiddenInput.addEventListener("paste", handlePaste);
+
+    // Quick keys
+    document.querySelectorAll(".qbtn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sendInput(btn.dataset.seq);
+        focusTerminal();
+      });
+    });
+
+    // Toolbar actions
+    document.getElementById("btn-reconnect").addEventListener("click", connect);
+    document.getElementById("btn-clear").addEventListener("click", () => {
+      term.clearAll();
+      scheduleRender();
+      sendInput("\x0c");
+      focusTerminal();
+    });
+    document.getElementById("btn-paste").addEventListener("click", async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) sendInput(text.replace(/\r?\n/g, "\r"));
+      } catch (e) {
+        const manual = prompt("Text to paste:");
+        if (manual) sendInput(manual.replace(/\r?\n/g, "\r"));
+      }
+      focusTerminal();
+    });
+    document.getElementById("btn-font-inc").addEventListener("click", () => {
+      fontSize = Math.min(24, fontSize + 1);
+      applyResize(true);
+      focusTerminal();
+    });
+    document.getElementById("btn-font-dec").addEventListener("click", () => {
+      fontSize = Math.max(10, fontSize - 1);
+      applyResize(true);
+      focusTerminal();
+    });
+
+    window.addEventListener("resize", () => applyResize(true));
+    window.addEventListener("beforeunload", () => {
+      if (sid && daemonBase && navigator.sendBeacon) {
+        navigator.sendBeacon(`${daemonBase}/close`, JSON.stringify({ sid }));
+      }
+    });
+
+    connect();
+  })();
+  </script>
+</body>
+</html>
