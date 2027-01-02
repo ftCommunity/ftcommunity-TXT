@@ -9,7 +9,12 @@ set_locale()
 
 set_background()
 {
-  xsetroot -solid '#5c96cc'
+  if [ -f /etc/X11/xinit/psplash-100.png ] && command -v fbv >/dev/null 2>&1; then
+    xsetroot -solid '#000000'
+    fbv -c -u -i -y /etc/X11/xinit/psplash-100.png </dev/null >/dev/null 2>&1
+  else
+    xsetroot -solid '#5c96cc'
+  fi
 }
 
 start_vnc()
