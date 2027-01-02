@@ -18,8 +18,39 @@ except:
 local = os.path.dirname(os.path.realpath(__file__)) + "/"
 
 IFACE = "wlan0"
+AP_CONF_FILE = os.path.expanduser("~/.txt-ap.conf")
+AP_HELPER = "/usr/sbin/txt-wifi-ap"
 
 encr = [ "OPEN", "WEP", "WPA", "WPA2" ];
+
+
+def load_ap_config():
+    cfg = {"SSID": "TXT-AP", "PSK": "fischertechnik", "CHANNEL": "6"}
+    try:
+        if os.path.isfile(AP_CONF_FILE):
+            with open(AP_CONF_FILE, "r", encoding="utf-8") as f:
+                for line in f:
+                    if "=" in line:
+                        k, v = line.strip().split("=", 1)
+                        if k in cfg and v:
+                            cfg[k] = v
+    except Exception:
+        pass
+    return cfg
+
+
+def save_ap_config(ssid, psk, channel="6"):
+    try:
+        with open(AP_CONF_FILE, "w", encoding="utf-8") as f:
+            f.write("SSID=%s\nPSK=%s\nCHANNEL=%s\n" % (ssid, psk, channel))
+    except Exception:
+        pass
+
+
+def is_ap_active():
+    if not os.path.isfile(AP_HELPER):
+        return False
+    return "AP_ACTIVE" in run_program("sudo %s status" % AP_HELPER)
 
 COUNTRIES = {
     "Germany": "DE",
@@ -150,6 +181,8 @@ class MonitorThread(QThread):
 
     @pyqtSlot()
     def on_timer_tick(self):
+        if is_ap_active():
+            return
         ssid = get_associated(IFACE)
         if ssid != self.associated_ssid:
             self.update_status.emit(ssid)
@@ -175,6 +208,79 @@ class MonitorThread(QThread):
         self.quit()
         self.wait()
         print("... network monitor thread stopped")
+
+class AccessPointDialog(TouchDialog):
+    def __init__(self, parent=None):
+        super().__init__(QCoreApplication.translate("AP", "Access Point"), parent)
+        cfg = load_ap_config()
+
+        vbox = QVBoxLayout()
+        vbox.setContentsMargins(6, 4, 6, 6)
+        vbox.setSpacing(5)
+
+        self.status_lbl = QLabel("")
+        self.status_lbl.setWordWrap(True)
+        self.status_lbl.setStyleSheet("QLabel { font-size: 12px; font-weight: bold; color: #fcce04; }")
+        vbox.addWidget(self.status_lbl)
+
+        lbl_ssid = QLabel("SSID:")
+        lbl_ssid.setStyleSheet("QLabel { font-size: 11px; }")
+        vbox.addWidget(lbl_ssid)
+        self.ssid_edit = QLineEdit(cfg["SSID"])
+        self.ssid_edit.setFixedHeight(28)
+        self.ssid_edit.setStyleSheet("QLineEdit { background: white; color: #111; font-size: 13px; padding: 1px 4px; }")
+        vbox.addWidget(self.ssid_edit)
+
+        lbl_psk = QLabel(QCoreApplication.translate("AP", "Password (min. 8 chars):"))
+        lbl_psk.setStyleSheet("QLabel { font-size: 11px; }")
+        vbox.addWidget(lbl_psk)
+        self.psk_edit = QLineEdit(cfg["PSK"])
+        self.psk_edit.setFixedHeight(28)
+        self.psk_edit.setStyleSheet("QLineEdit { background: white; color: #111; font-size: 13px; padding: 1px 4px; }")
+        vbox.addWidget(self.psk_edit)
+
+        self.toggle_btn = QPushButton("")
+        self.toggle_btn.clicked.connect(self.on_toggle)
+        vbox.addWidget(self.toggle_btn)
+
+        vbox.addStretch(1)
+        self.centralWidget.setLayout(vbox)
+        self._refresh()
+
+    def _refresh(self):
+        active = is_ap_active()
+        if active:
+            self.status_lbl.setText(QCoreApplication.translate("AP", "AP: ACTIVE (192.168.8.2)"))
+            self.toggle_btn.setText(QCoreApplication.translate("AP", "Stop AP"))
+            self.toggle_btn.setStyleSheet(
+                "QPushButton { background-color: #c92a2a; color: white;"
+                " font-size: 15px; font-weight: bold; padding: 6px 4px; }"
+            )
+        else:
+            self.status_lbl.setText(QCoreApplication.translate("AP", "AP: OFF (Client)"))
+            self.toggle_btn.setText(QCoreApplication.translate("AP", "Start AP"))
+            self.toggle_btn.setStyleSheet(
+                "QPushButton { background-color: #2b8a3e; color: white;"
+                " font-size: 15px; font-weight: bold; padding: 6px 4px; }"
+            )
+
+    def on_toggle(self):
+        if is_ap_active():
+            self.status_lbl.setText(QCoreApplication.translate("AP", "Switching to Client Mode..."))
+            QApplication.processEvents()
+            run_program("sudo %s stop" % AP_HELPER)
+        else:
+            ssid = self.ssid_edit.text().strip() or "TXT-AP"
+            psk = self.psk_edit.text().strip()
+            if psk and len(psk) < 8:
+                self.status_lbl.setText(QCoreApplication.translate("AP", "Password min. 8 chars!"))
+                return
+            save_ap_config(ssid, psk)
+            self.status_lbl.setText(QCoreApplication.translate("AP", "Starting Access Point..."))
+            QApplication.processEvents()
+            run_program("sudo %s start" % AP_HELPER)
+        self._refresh()
+
 
 class WlanWindow(TouchWindow):
     def __init__(self, app, str):
@@ -206,6 +312,8 @@ class FtcGuiPlugin(LauncherPlugin):
         self.mainWindow = WlanWindow(self, QCoreApplication.translate("Main", "WLAN"))
 
         menu = self.mainWindow.addMenu()
+        ap_action = menu.addAction(QCoreApplication.translate("Main", "Access Point (AP)"))
+        ap_action.triggered.connect(self.on_open_ap)
         submenu = menu.addMenu(QCoreApplication.translate("Main","Set Country"))
         for i in COUNTRIES:
             entry = submenu.addAction(i)
@@ -267,6 +375,11 @@ class FtcGuiPlugin(LauncherPlugin):
             self.ssids_w.removeItem(idx)
         self.networks = [s for s in self.networks if s["ssid"] != ssid]
         self.update_connect_button(self.ssids_w.currentText())
+
+    @pyqtSlot(bool)
+    def on_open_ap(self, x):
+        dlg = AccessPointDialog(self.mainWindow)
+        dlg.exec_()
 
     @pyqtSlot(bool)
     def on_set_country(self, x):
