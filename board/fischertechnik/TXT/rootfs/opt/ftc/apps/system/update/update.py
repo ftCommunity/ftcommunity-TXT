@@ -5,6 +5,7 @@
 import configparser
 import html
 from html.parser import HTMLParser
+import json
 import os
 import re
 import shutil
@@ -72,8 +73,22 @@ DEFAULT_SOURCE = "ftCommunity/ftcommunity-TXT"
 USER_AGENT = "ftcommunity-TXT-updater/1.2"
 CONFIG_FILE = os.path.expanduser("~/.system-update.ini")
 CACHE_DIR = os.path.expanduser("~/.system-update-cache")
+SYSTEM_UPDATE_2_BIN = "/sbin/system-update-2.py"
 SYSTEM_UPDATE_BIN = "/sbin/system-update"
 CHUNK_SIZE = 65536
+
+
+def resolve_modern_updater():
+    """Return path to the Python updater supporting --progress/--file/--restore, or None."""
+    for candidate in (SYSTEM_UPDATE_2_BIN, "/usr/sbin/system-update-2.py", SYSTEM_UPDATE_BIN):
+        try:
+            with open(candidate, "r", encoding="utf-8", errors="ignore") as f:
+                head = f.read(16384)
+            if "--progress" in head:
+                return candidate
+        except OSError:
+            continue
+    return None
 
 
 def read_current_version():
@@ -478,12 +493,62 @@ class InstallWorker(QThread):
         if rc != 0:
             raise RuntimeError(stderr_txt or f"system-update exited with {rc}")
 
+    def _run_legacy_updater(self, target_version):
+        self.step_changed.emit("download")
+        self.progress_changed.emit(10)
+        self._proc = subprocess.Popen(
+            ["sudo", "-n", SYSTEM_UPDATE_BIN, target_version],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+        )
+        for raw_line in self._proc.stdout:
+            line = raw_line.strip()
+            low = line.lower()
+            if "fetching" in low:
+                self.step_changed.emit("download")
+                self.progress_changed.emit(20)
+            elif "validating" in low:
+                self.step_changed.emit("verify")
+                self.progress_changed.emit(45)
+            elif "backing up" in low:
+                self.critical_changed.emit(True)
+                self.step_changed.emit("backup")
+                self.progress_changed.emit(65)
+            elif "installing" in low:
+                self.critical_changed.emit(True)
+                self.step_changed.emit("install")
+                self.progress_changed.emit(85)
+            if line:
+                self.detail_changed.emit(line)
+
+        rc = self._proc.wait()
+        stderr_txt = self._proc.stderr.read().strip() if self._proc.stderr else ""
+        if rc != 0:
+            raise RuntimeError(stderr_txt or f"system-update exited with {rc}")
+        self.progress_changed.emit(100)
+
     def run(self):
         try:
+            modern_bin = resolve_modern_updater()
             if self.mode == "restore":
+                if not modern_bin:
+                    raise RuntimeError("Restore requires system-update-2.py")
                 self.critical_changed.emit(True)
                 self.step_changed.emit("restore")
-                self._run_privileged_updater(["sudo", "-n", SYSTEM_UPDATE_BIN, "--progress", "--restore"])
+                self._run_privileged_updater(["sudo", "-n", modern_bin, "--progress", "--restore"])
+                self.finished_result.emit(True, False, "")
+                return
+
+            if not modern_bin:
+                target_ver = (self.release.get("version") or self.release.get("tag") or "").lstrip("vV")
+                if not target_ver:
+                    raise RuntimeError("Missing target version for legacy system-update")
+                url = self.release.get("url") or ""
+                if "/ftCommunity/ftcommunity-TXT/" not in url:
+                    raise RuntimeError("Custom update sources require system-update-2.py")
+                self._run_legacy_updater(target_ver)
                 self.finished_result.emit(True, False, "")
                 return
 
@@ -498,7 +563,7 @@ class InstallWorker(QThread):
             cmd = [
                 "sudo",
                 "-n",
-                SYSTEM_UPDATE_BIN,
+                modern_bin,
                 "--progress",
                 "--force",
                 "--file",
@@ -559,10 +624,15 @@ class SourceDialog(TouchDialog):
 
         btn_official = QPushButton(QCoreApplication.translate("Source", "Use official repo"))
         btn_official.setObjectName("smallerlabel")
-        btn_official.clicked.connect(lambda: self.edit.setText(DEFAULT_SOURCE))
+        btn_official.clicked.connect(self._use_official)
         vbox.addWidget(btn_official)
 
         self.centralWidget.setLayout(vbox)
+
+    def _use_official(self):
+        self.edit.setText(DEFAULT_SOURCE)
+        self.source_saved.emit(DEFAULT_SOURCE)
+        super().close()
 
     def close(self):
         super().close()
@@ -802,7 +872,7 @@ class UpdatePlugin(LauncherPlugin):
         self.detail_dialog = None
         self.install_dialog = None
 
-        self.mainWindow = TouchWindow(QCoreApplication.translate("Update", "System Update"))
+        self.mainWindow = TouchWindow(QCoreApplication.translate("Update", "Update"))
         self.menu = self.mainWindow.addMenu()
         self.menu.aboutToShow.connect(self.on_menu_about_to_show)
 
@@ -976,7 +1046,9 @@ class UpdatePlugin(LauncherPlugin):
         self.start_search()
 
     def on_menu_about_to_show(self):
-        self.act_restore.setEnabled(os.path.isfile(BOOT_BACKUP_MARKER))
+        self.act_restore.setEnabled(
+            os.path.isfile(BOOT_BACKUP_MARKER) and (resolve_modern_updater() is not None)
+        )
 
     def on_restore_backup(self):
         if not os.path.isfile(BOOT_BACKUP_MARKER):

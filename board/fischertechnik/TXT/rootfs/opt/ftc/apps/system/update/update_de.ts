@@ -213,11 +213,11 @@ Aktuelles System wird in system-old gesichert.</translation>
     </message>
     <message>
         <source>Source</source>
-        <translation>Update-Quelle</translation>
+        <translation>Quelle</translation>
     </message>
     <message>
         <source>Use official repo</source>
-        <translation>Offizielles Repo nutzen</translation>
+        <translation>Offizielles Repo</translation>
     </message>
     <message>
         <source>e.g. ftCommunity/ftcommunity-TXT or http://IP:8000/</source>
@@ -251,8 +251,8 @@ Aktuelles System wird in system-old gesichert.</translation>
         <translation>Quelle: %s</translation>
     </message>
     <message>
-        <source>System Update</source>
-        <translation>System-Update</translation>
+        <source>Update</source>
+        <translation>Update</translation>
     </message>
     <message>
         <source>System is up to date</source>
