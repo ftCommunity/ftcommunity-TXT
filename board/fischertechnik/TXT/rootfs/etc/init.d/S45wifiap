@@ -1,0 +1,36 @@
+#!/bin/sh
+#
+# Automatically start Wi-Fi Access Point (TXT-AP / 192.168.8.2) on boot
+# if no Wi-Fi client network has been configured yet (fresh installation).
+#
+
+WPA_CONF="/etc/network/wpa.wlan0.conf"
+AP_HELPER="/usr/sbin/txt-wifi-ap"
+
+has_configured_wifi() {
+    [ -f "$WPA_CONF" ] && grep -qs '^[[:space:]]*network[[:space:]]*=' "$WPA_CONF"
+}
+
+case "$1" in
+    start)
+        if [ -x "$AP_HELPER" ] && [ -d /sys/class/net/wlan0 ]; then
+            if ! has_configured_wifi; then
+                printf "No Wi-Fi configured, starting Access Point: "
+                ("$AP_HELPER" start >/dev/null 2>&1) &
+                echo "OK"
+            fi
+        fi
+        ;;
+    stop)
+        if [ -x "$AP_HELPER" ]; then
+            case "$("$AP_HELPER" status 2>/dev/null)" in
+                AP_ACTIVE*) "$AP_HELPER" stop >/dev/null 2>&1 ;;
+            esac
+        fi
+        ;;
+    *)
+        echo "Usage: $0 {start|stop}"
+        exit 1
+        ;;
+esac
+exit 0

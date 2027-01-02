@@ -1,0 +1,149 @@
+#!/bin/sh
+#
+# Toggle Wi-Fi Access Point (AP) mode on wlan0 for fischertechnik TXT.
+# Usage: txt-wifi-ap {start|stop|status}
+#
+
+IFACE="wlan0"
+AP_IP="192.168.8.2"
+AP_NETMASK="255.255.255.0"
+CONF_FILE="/home/ftc/.txt-ap.conf"
+HOSTAPD_CONF="/tmp/hostapd-${IFACE}.conf"
+HOSTAPD_PID="/var/run/hostapd.${IFACE}.pid"
+DHCPD_CONF="/tmp/dhcpd-${IFACE}.conf"
+DHCPD_PID="/var/run/dhcpd.${IFACE}.pid"
+DHCPD_LEASES="/tmp/dhcpd-${IFACE}.leases"
+UDHCPC_PID="/var/run/udhcpc.${IFACE}.pid"
+
+# Defaults (matching TXT 4.0 AP subnet 192.168.8.x)
+SSID="TXT-AP"
+PSK="fischertechnik"
+CHANNEL="6"
+
+if [ -f "$CONF_FILE" ]; then
+    while IFS='=' read -r k v; do
+        case "$k" in
+            SSID) [ -n "$v" ] && SSID="$v" ;;
+            PSK) [ -n "$v" ] && PSK="$v" ;;
+            CHANNEL) [ -n "$v" ] && CHANNEL="$v" ;;
+        esac
+    done < "$CONF_FILE"
+fi
+
+is_ap_running() {
+    [ -f "$HOSTAPD_PID" ] && kill -0 "$(cat "$HOSTAPD_PID" 2>/dev/null)" 2>/dev/null
+}
+
+start_ap() {
+    # Stop Wi-Fi client daemons on wlan0
+    if [ -f "$UDHCPC_PID" ]; then
+        kill "$(cat "$UDHCPC_PID" 2>/dev/null)" 2>/dev/null || true
+        rm -f "$UDHCPC_PID"
+    fi
+    pkill -f "udhcpc.*${IFACE}" 2>/dev/null || true
+    killall -q wpa_supplicant 2>/dev/null || true
+    sleep 0.5
+
+    # Stop any previous AP instance
+    if is_ap_running; then
+        kill "$(cat "$HOSTAPD_PID")" 2>/dev/null || true
+        rm -f "$HOSTAPD_PID"
+    fi
+    if [ -f "$DHCPD_PID" ]; then
+        kill "$(cat "$DHCPD_PID")" 2>/dev/null || true
+        rm -f "$DHCPD_PID"
+    fi
+
+    # Write hostapd config
+    cat > "$HOSTAPD_CONF" <<EOF
+interface=${IFACE}
+driver=nl80211
+ssid=${SSID}
+hw_mode=g
+channel=${CHANNEL}
+ieee80211n=1
+wmm_enabled=1
+auth_algs=1
+ignore_broadcast_ssid=0
+EOF
+    if [ "${#PSK}" -ge 8 ]; then
+        cat >> "$HOSTAPD_CONF" <<EOF
+wpa=2
+wpa_passphrase=${PSK}
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+EOF
+    fi
+
+    ifconfig "$IFACE" down 2>/dev/null || true
+    sleep 0.2
+    ifconfig "$IFACE" "$AP_IP" netmask "$AP_NETMASK" up
+
+    if ! /usr/sbin/hostapd -B -P "$HOSTAPD_PID" "$HOSTAPD_CONF"; then
+        echo "ERROR: hostapd failed to start" >&2
+        exit 1
+    fi
+
+    # Write dedicated DHCP config for wlan0 AP subnet (does not affect usb0)
+    cat > "$DHCPD_CONF" <<EOF
+ddns-update-style none;
+default-lease-time 600;
+max-lease-time 7200;
+authoritative;
+
+subnet 192.168.8.0 netmask 255.255.255.0 {
+  range 192.168.8.10 192.168.8.50;
+  option routers ${AP_IP};
+  option subnet-mask 255.255.255.0;
+}
+EOF
+    touch "$DHCPD_LEASES"
+    /usr/sbin/dhcpd -4 -cf "$DHCPD_CONF" -lf "$DHCPD_LEASES" -pf "$DHCPD_PID" "$IFACE" 2>/dev/null || true
+
+    echo "AP_STARTED ${SSID} ${AP_IP}"
+}
+
+stop_ap() {
+    if [ -f "$DHCPD_PID" ]; then
+        kill "$(cat "$DHCPD_PID" 2>/dev/null)" 2>/dev/null || true
+        rm -f "$DHCPD_PID"
+    fi
+    if [ -f "$HOSTAPD_PID" ]; then
+        kill "$(cat "$HOSTAPD_PID" 2>/dev/null)" 2>/dev/null || true
+        rm -f "$HOSTAPD_PID"
+    fi
+    sleep 0.4
+
+    ifconfig "$IFACE" 0.0.0.0 down 2>/dev/null || true
+    sleep 0.2
+    ifconfig "$IFACE" up 2>/dev/null || true
+
+    # Restore normal Wi-Fi client mode
+    if [ -f /etc/wpa_supplicant.conf ]; then
+        wpa_supplicant -B -Dnl80211 -i"$IFACE" -I/etc/wpa_supplicant.conf -c/etc/network/wpa.wlan0.conf 2>/dev/null || true
+    fi
+    udhcpc -R -b -p "$UDHCPC_PID" -i "$IFACE" >/dev/null 2>&1 || true
+
+    echo "AP_STOPPED"
+}
+
+case "$1" in
+    start)
+        start_ap
+        ;;
+    stop)
+        stop_ap
+        ;;
+    status)
+        if is_ap_running; then
+            echo "AP_ACTIVE ${SSID} ${AP_IP}"
+        else
+            echo "CLIENT_MODE"
+        fi
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|status}"
+        exit 1
+        ;;
+esac
+exit 0
