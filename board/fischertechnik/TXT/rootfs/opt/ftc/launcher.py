@@ -6,12 +6,12 @@
 # (c) 2016-2017 by Till Harbaum
 
 import configparser, datetime
-import sys, os, subprocess
+import sys, os, shutil, subprocess
 import select, time, locale
 import platform
 import xml.etree.ElementTree as ET
 
-from TouchStyle import TouchDialog, TouchApplication, \
+from TouchStyle import TouchDialog, TouchApplication, TouchMessageBox, \
     BUTTON_THREAD, getScreenSize, BusyAnimation
 
 from PyQt5.QtCore import *
@@ -307,6 +307,37 @@ class FolderOpIcon(QToolButton):
         pix = Icon(type + ".png")
         icon = QIcon(pix)
         self.setIcon(icon)
+        self.setIconSize(pix.size())
+
+
+class UninstallOpIcon(QToolButton):
+    """Red trash-can icon button for uninstalling user apps from AppPopup."""
+    def __init__(self, parent=None):
+        super(UninstallOpIcon, self).__init__(parent)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        pix = QPixmap(48, 48)
+        pix.fill(Qt.transparent)
+        p = QPainter(pix)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        # Red circle badge
+        p.setPen(QPen(QColor("#ffffff"), 2.0))
+        p.setBrush(QColor("#c92a2a"))
+        p.drawEllipse(QRectF(3, 3, 42, 42))
+        # White trash-can glyph
+        pen = QPen(QColor("#ffffff"), 2.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        # Lid + handle
+        p.drawLine(QPointF(15, 16), QPointF(33, 16))
+        p.drawRect(QRectF(21, 12, 6, 4))
+        # Bin body
+        p.drawRoundedRect(QRectF(17, 17, 14, 18), 2, 2)
+        # Vertical slats
+        p.drawLine(QPointF(21, 21), QPointF(21, 31))
+        p.drawLine(QPointF(27, 21), QPointF(27, 31))
+        p.end()
+        self.setIcon(QIcon(pix))
         self.setIconSize(pix.size())
 
 # ========================== the central list of objects ===========================
@@ -621,6 +652,10 @@ class AppPopup(QFrame):
         move_new = FolderOpIcon("icon_move_into_new_folder", self)
         move_new.clicked.connect(self.on_move_new)
         hbox.addWidget(move_new)
+        if self._user_app_path() is not None:
+            uninstall = UninstallOpIcon(self)
+            uninstall.clicked.connect(self.on_uninstall)
+            hbox.addWidget(uninstall)
         hbox_w.setLayout(hbox)
         vbox.addWidget(hbox_w)
         vbox.addStretch()
@@ -628,6 +663,56 @@ class AppPopup(QFrame):
         
         # open popup at the roots bottom
         self.move(QPoint(0, screenSize.height() - self.height()))
+
+    def _user_app_path(self):
+        app = self.parent().app
+        app_dir = app.get("dir")
+        if not app_dir:
+            return None
+        real_app = os.path.realpath(app_dir)
+        real_user_root = os.path.realpath(os.path.expanduser("~/apps"))
+        if real_app.startswith(real_user_root + os.sep) and os.path.isdir(real_app):
+            return real_app
+        return None
+
+    def on_uninstall(self):
+        appicon = self.parent()
+        icongrid = appicon.parent()
+        app_name = appicon.app.get("name", "")
+        real_app = self._user_app_path()
+        self.close()
+        if not real_app:
+            return
+
+        msg = TouchMessageBox(QCoreApplication.translate("Uninstall", "Uninstall"), icongrid)
+        msg.setText(QCoreApplication.translate("Uninstall", "Uninstall '%s'?") % app_name)
+        msg.setPosButton(QCoreApplication.translate("Uninstall", "Yes"))
+        msg.setNegButton(QCoreApplication.translate("Uninstall", "No"))
+        res = msg.exec_()
+        if not res[0] or res[1] != QCoreApplication.translate("Uninstall", "Yes"):
+            return
+
+        try:
+            shutil.rmtree(real_app)
+        except Exception as exc:
+            err = TouchMessageBox(QCoreApplication.translate("Uninstall", "Error"), icongrid)
+            err.setText(str(exc))
+            err.setPosButton("OK")
+            err.exec_()
+            return
+
+        # Remove app from current folder list and clean up now-empty subfolder if needed
+        if appicon.app in icongrid.apps:
+            icongrid.apps.remove(appicon.app)
+        if icongrid.apps.parent_folder:
+            if len(icongrid.apps) <= 1 and "parent" in icongrid.apps.parent_folder:
+                parent_apps = icongrid.apps.parent_folder["parent"]
+                if icongrid.apps.parent_folder in parent_apps:
+                    parent_apps.remove(icongrid.apps.parent_folder)
+                self.go_to_folder.emit(parent_apps)
+            else:
+                icongrid.apps.parent_folder.updateIcon()
+        self.refresh.emit()
 
     def app_move_one_folder_up(self):
         # parent is the appicon, parent.parent is the icongrid
