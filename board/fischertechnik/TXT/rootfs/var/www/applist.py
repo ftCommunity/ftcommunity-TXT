@@ -1,120 +1,120 @@
-#! /usr/bin/env python3
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 #
 
 import configparser
-import sys, os, socket
+import html
+import os
+import socket
+import urllib.parse
 
 base = "/opt/ftc"
 
-cols = 5   # 3 is same as on TXT itself
 
-
-# return a list of directories containing apps
-# searches under /opt/ftc/apps/<group>/<app>
-# the returned list is srted by the name of the apps
-# as stored in the manifest file
 def scan_app_dirs():
+    """Return a sorted list of directories containing valid app manifests."""
     app_base = os.path.join(base, "apps")
-    # scan for app group dirs first
+    if not os.path.isdir(app_base):
+        return []
     app_groups = os.listdir(app_base)
-    # then scan for app dirs inside
     app_dirs = []
-    for i in app_groups:
+    for group in app_groups:
         try:
-            app_group_dirs = os.listdir(os.path.join(app_base, i))
-            for a in app_group_dirs:
-                # build full path of the app dir
-                app_dir = os.path.join(app_base, i, a)
-                # check if there's a manifest inside that dir
+            group_path = os.path.join(app_base, group)
+            if not os.path.isdir(group_path):
+                continue
+            for app in os.listdir(group_path):
+                app_dir = os.path.join(group_path, app)
                 manifestfile = os.path.join(app_dir, "manifest")
                 if os.path.isfile(manifestfile):
-                    # get app name
                     manifest = configparser.RawConfigParser()
-                    manifest.read_file(open(manifestfile, "r", encoding="utf8"))
-                    appname = manifest.get('app', 'name')
-                    app_dirs.append((appname, os.path.join(app_base, i, a)))
-        except:
+                    with open(manifestfile, "r", encoding="utf8") as fh:
+                        manifest.read_file(fh)
+                    appname = manifest.get("app", "name")
+                    app_dirs.append((appname.lower(), appname, app_dir))
+        except Exception:
             pass
-            
-    # sort list by apps name
+
     app_dirs.sort(key=lambda tup: tup[0])
+    return [x[2] for x in app_dirs]
 
-    # return a list of only the directories of the now sorted list
-    return ([x[1] for x in app_dirs])
 
-def print_apptable():
-
-    # request executable name of currently running app from 
-    # launcher
-    current_executable = ""
+def _get_running_app():
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.settimeout(1.0)
     try:
-        # Connect to server and send data
         sock.connect(("localhost", 9000))
-        sock.sendall(bytes("get-app\n", "UTF-8"))
-        current_executable = sock.makefile().readline().strip()
-    except socket.error as msg:
-        print('<h2><font color="red">Launcher not responding!</font></h2>')
+        sock.sendall(b"get-app\n")
+        return sock.makefile().readline().strip(), True
+    except socket.error:
+        return "", False
     finally:
         sock.close()
 
-    print('<table cellspacing="20">')
 
-    # find all manifest files in the apps directory
-    count = 0
+def print_apptable():
+    current_executable, launcher_ok = _get_running_app()
+
+    if not launcher_ok:
+        print(
+            '<div class="alert-warn">Launcher is currently not responding '
+            '(running app status unavailable).</div>'
+        )
+
+    print('<div class="app-grid" id="app-grid">')
+
     for app_dir in scan_app_dirs():
         manifestfile = os.path.join(app_dir, "manifest")
         manifest = configparser.RawConfigParser()
-        manifest.read_file(open(manifestfile, "r", encoding="utf8"))
+        try:
+            with open(manifestfile, "r", encoding="utf8") as fh:
+                manifest.read_file(fh)
+        except Exception:
+            continue
 
-        # get various fields from manifest
-        appname = manifest.get('app', 'name')
-        if manifest.has_option('app', 'desc'):
-            description = manifest.get('app', 'desc')
-        else:
-            description = "no desc"
-        # the icon name is a little tricky as the web server accesses files
-        # relative to its document root
+        appname = manifest.get("app", "name", fallback=os.path.basename(app_dir))
+        description = manifest.get("app", "desc", fallback="")
+        category = manifest.get("app", "category", fallback="")
+
         group_dir, app_dir_name = os.path.split(app_dir)
         group_dir_name = os.path.basename(group_dir)
-        if manifest.has_option('app', 'icon'):
-            iconname = os.path.join( "apps", group_dir_name, app_dir_name, manifest.get('app', 'icon'))
+        if manifest.has_option("app", "icon"):
+            iconname = os.path.join(
+                "apps", group_dir_name, app_dir_name, manifest.get("app", "icon")
+            )
         else:
             iconname = "icon.png"
 
-        if manifest.has_option('app', 'exec'):
-            exec_relative = os.path.join(group_dir_name, app_dir_name, manifest.get('app', 'exec'))
+        if manifest.has_option("app", "exec"):
+            exec_relative = os.path.join(
+                group_dir_name, app_dir_name, manifest.get("app", "exec")
+            )
         else:
-            exec_relative = ''
-        is_running = current_executable == exec_relative
+            exec_relative = ""
+        is_running = bool(current_executable) and (current_executable == exec_relative)
 
-        if count == 0:
-            print("<tr>")
+        manifest_q = urllib.parse.quote(manifestfile)
+        name_esc = html.escape(appname)
+        desc_esc = html.escape(description or appname)
+        cat_esc = html.escape(category)
+        icon_esc = html.escape(iconname)
+        search_key = html.escape(f"{appname} {description} {category}".lower())
+        cls = "app-card running" if is_running else "app-card"
 
-        print('<td align="center"', end="")
-        if is_running: print(' bgcolor="green"', end="")
-        print('>')
-        print('<div title="' + description + '">')
-        manifestfile_enc = manifestfile.replace(' ','%20')
-        print('<a href="appinfo.py?manifest=' + manifestfile_enc + '">')
-        print('<img src="' + iconname + '"><br>')
-        print(appname)
-        print('</a></div></td>')
-        count += 1
-        if count == cols:
-            print("</tr>")
-            count = 0
+        print(
+            f'<a class="{cls}" href="appinfo.py?manifest={manifest_q}" '
+            f'title="{desc_esc}" data-search="{search_key}">'
+        )
+        if is_running:
+            print('  <span class="run-badge">Running</span>')
+        print(f'  <img class="app-icon" src="{icon_esc}" alt="{name_esc}" loading="lazy" />')
+        print(f'  <span class="app-name">{name_esc}</span>')
+        if cat_esc:
+            print(f'  <span class="app-cat">{cat_esc}</span>')
+        print("</a>")
 
-    # fill columns
-    while count != 0:
-        print("<td></td>")
-        count += 1
-        if count == cols:
-            print("</tr>")
-            count = 0
-        
-    print("</table>")
+    print("</div>")
+
 
 if __name__ == "__main__":
     print_apptable()
