@@ -1,0 +1,154 @@
+--- a/drivers/input/touchscreen/ti_am335x_tsc.c
++++ b/drivers/input/touchscreen/ti_am335x_tsc.c
+@@ -27,10 +27,19 @@
+ #include <linux/of.h>
+ #include <linux/of_device.h>
+ #include <linux/sort.h>
++#include <linux/workqueue.h>
+ 
+ #include <linux/mfd/ti_am335x_tscadc.h>
+ 
+ #define ADCFSM_STEPID		0x10
++/*
++ * Pen-up debounce: the sequencer can briefly return to idle between
++ * conversion cycles even while the pen is down, which makes the raw
++ * PENUP interrupt unreliable. A suspected pen-up is only confirmed
++ * after the FSM has been seen idle twice, PENUP_RECHECK_MS apart.
++ */
++#define TITSC_PENUP_DELAY_MS	60
++#define TITSC_PENUP_RECHECK_MS	30
+ #define SEQ_SETTLE		275
+ #define MAX_12BIT		((1 << 12) - 1)
+ 
+@@ -48,6 +57,9 @@
+ 	unsigned int		wires;
+ 	unsigned int		x_plate_resistance;
+ 	bool			pen_down;
++	bool			pen_up_suspected;
++	unsigned int		penup_checks;
++	struct delayed_work	pen_up_work;
+ 	int			coordinate_readouts;
+ 	u32			config_inp[4];
+ 	u32			bit_xp, bit_xn, bit_yp, bit_yn;
+@@ -262,6 +274,53 @@
+ 	*x = xsum;
+ }
+ 
++static void titsc_report_pen_up(struct titsc *ts_dev)
++{
++	ts_dev->pen_down = false;
++	ts_dev->pen_up_suspected = false;
++	ts_dev->penup_checks = 0;
++	input_report_key(ts_dev->input, BTN_TOUCH, 0);
++	input_report_abs(ts_dev->input, ABS_PRESSURE, 0);
++	input_sync(ts_dev->input);
++}
++
++static void titsc_cancel_penup(struct titsc *ts_dev)
++{
++	ts_dev->pen_up_suspected = false;
++	ts_dev->penup_checks = 0;
++	cancel_delayed_work(&ts_dev->pen_up_work);
++}
++
++static void titsc_penup_timeout(struct work_struct *work)
++{
++	struct titsc *ts_dev = container_of(to_delayed_work(work),
++					    struct titsc, pen_up_work);
++	unsigned int fsm;
++
++	if (!ts_dev->pen_down)
++		return;
++
++	fsm = titsc_readl(ts_dev, REG_ADCFSM);
++	if (fsm != ADCFSM_STEPID) {
++		/* Sequencer is running again: the pen-up was spurious. */
++		titsc_cancel_penup(ts_dev);
++		return;
++	}
++
++	/*
++	 * Require the idle state to persist across two samples to avoid
++	 * the brief between-cycles idle windows seen during a drag.
++	 */
++	ts_dev->penup_checks++;
++	if (ts_dev->penup_checks < 2) {
++		schedule_delayed_work(&ts_dev->pen_up_work,
++				      msecs_to_jiffies(TITSC_PENUP_RECHECK_MS));
++		return;
++	}
++
++	titsc_report_pen_up(ts_dev);
++}
++
+ static irqreturn_t titsc_irq(int irq, void *dev)
+ {
+ 	struct titsc *ts_dev = dev;
+@@ -273,18 +332,27 @@
+ 	status = titsc_readl(ts_dev, REG_RAWIRQSTATUS);
+ 	if (status & IRQENB_HW_PEN) {
+ 		ts_dev->pen_down = true;
++		titsc_cancel_penup(ts_dev);
+ 		irqclr |= IRQENB_HW_PEN;
+ 	}
+ 
+ 	if (status & IRQENB_PENUP) {
+ 		fsm = titsc_readl(ts_dev, REG_ADCFSM);
+-		if (fsm == ADCFSM_STEPID) {
+-			ts_dev->pen_down = false;
+-			input_report_key(input_dev, BTN_TOUCH, 0);
+-			input_report_abs(input_dev, ABS_PRESSURE, 0);
+-			input_sync(input_dev);
+-		} else {
++		if (fsm == ADCFSM_STEPID && ts_dev->pen_down) {
++			/*
++			 * Defer the pen-up report: while dragging, the
++			 * sequencer can momentarily report idle between
++			 * cycles even though the pen is still down.
++			 */
++			if (!ts_dev->pen_up_suspected) {
++				ts_dev->pen_up_suspected = true;
++				ts_dev->penup_checks = 0;
++				schedule_delayed_work(&ts_dev->pen_up_work,
++					msecs_to_jiffies(TITSC_PENUP_DELAY_MS));
++			}
++		} else if (fsm != ADCFSM_STEPID) {
+ 			ts_dev->pen_down = true;
++			titsc_cancel_penup(ts_dev);
+ 		}
+ 		irqclr |= IRQENB_PENUP;
+ 	}
+@@ -318,6 +386,7 @@
+ 				input_report_abs(input_dev, ABS_PRESSURE, z);
+ 				input_report_key(input_dev, BTN_TOUCH, 1);
+ 				input_sync(input_dev);
++				titsc_cancel_penup(ts_dev);
+ 			}
+ 		}
+ 		irqclr |= IRQENB_FIFO0THRES;
+@@ -418,6 +487,7 @@
+ 	ts_dev->mfd_tscadc = tscadc_dev;
+ 	ts_dev->input = input_dev;
+ 	ts_dev->irq = tscadc_dev->irq;
++	INIT_DELAYED_WORK(&ts_dev->pen_up_work, titsc_penup_timeout);
+ 
+ 	err = titsc_parse_dt(pdev, ts_dev);
+ 	if (err) {
+@@ -475,6 +545,7 @@
+ 	u32 steps;
+ 
+ 	free_irq(ts_dev->irq, ts_dev);
++	cancel_delayed_work_sync(&ts_dev->pen_up_work);
+ 
+ 	/* total steps followed by the enable mask */
+ 	steps = 2 * ts_dev->coordinate_readouts + 2;
+@@ -494,6 +565,9 @@
+ 	unsigned int idle;
+ 
+ 	tscadc_dev = ti_tscadc_dev_get(to_platform_device(dev));
++	cancel_delayed_work_sync(&ts_dev->pen_up_work);
++	if (ts_dev->pen_down)
++		titsc_report_pen_up(ts_dev);
+ 	if (device_may_wakeup(tscadc_dev->dev)) {
+ 		idle = titsc_readl(ts_dev, REG_IRQENABLE);
+ 		titsc_writel(ts_dev, REG_IRQENABLE,
