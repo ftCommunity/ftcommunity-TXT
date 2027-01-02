@@ -912,6 +912,21 @@ class UpdatePlugin(LauncherPlugin):
         else:
             self.status_label.setText(QCoreApplication.translate("Update", "System is up to date"))
 
+        # Sync result to the launcher status bar plugin cache
+        try:
+            latest_ver = str(releases[0].get("version") or self.current_version or "")
+            with open("/tmp/fw_update_status.json", "w", encoding="utf-8") as sf:
+                json.dump(
+                    {
+                        "status": "update_available" if newer_count > 0 else "up_to_date",
+                        "current": self.current_version or "",
+                        "latest": latest_ver,
+                    },
+                    sf,
+                )
+        except OSError:
+            pass
+
         for rel in releases:
             cmp_val = rel.get("cmp")
             if cmp_val == 1:
