@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>fischertechnik TXT – File Explorer</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <style>
+    :root {
+      --bg-top: #18293d;
+      --bg-bot: #0b131e;
+      --panel: rgba(15, 23, 42, 0.88);
+      --card: #0f172a;
+      --row-hover: rgba(56, 189, 248, 0.1);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #facc15;
+      --err: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bot) 100%);
+      background-attachment: fixed;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .ft-r { color: #f87171; }
+    .ft-b { color: #60a5fa; }
+    .ft-y { color: #facc15; }
+
+    .pill {
+      font-size: 12px;
+      color: #cbd5e1;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn, a.btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      line-height: 1.2;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .btn:hover, a.btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+    .btn.primary {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #e0f2fe;
+    }
+    .btn.primary:hover { background: rgba(56, 189, 248, 0.34); }
+    .btn.danger {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+    .btn.danger:hover { background: rgba(239, 68, 68, 0.28); }
+    .btn.sm { padding: 4px 8px; font-size: 12px; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    main {
+      max-width: 1120px;
+      margin: 14px auto;
+      padding: 0 14px 24px 14px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+
+    .shortcuts, .actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pathbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .breadcrumbs {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      font-family: monospace;
+      font-size: 13.5px;
+    }
+
+    .crumb {
+      color: #7dd3fc;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+    .crumb:hover { background: rgba(56, 189, 248, 0.16); }
+    .crumb-sep { color: var(--muted); }
+
+    .filter-input {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 13px;
+      min-width: 170px;
+      outline: none;
+    }
+    .filter-input:focus { border-color: var(--accent); }
+
+    #upload-progress {
+      display: none;
+      margin-bottom: 10px;
+      background: var(--panel);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .prog-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+    .prog-track {
+      height: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .prog-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e);
+      transition: width 0.1s linear;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+      position: relative;
+    }
+
+    .drop-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(14, 165, 233, 0.22);
+      backdrop-filter: blur(3px);
+      border: 3px dashed #38bdf8;
+      z-index: 60;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 700;
+      color: #e0f2fe;
+      pointer-events: none;
+    }
+    .drop-overlay.active { display: flex; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    thead th {
+      text-align: left;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    tbody tr {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      transition: background 0.1s ease;
+    }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--row-hover); }
+
+    td {
+      padding: 8px 12px;
+      vertical-align: middle;
+    }
+
+    .name-cell {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      font-weight: 500;
+      word-break: break-all;
+    }
+    .name-cell.dir { color: #7dd3fc; font-weight: 600; }
+    .name-cell:hover .fname { text-decoration: underline; }
+
+    .mono { font-family: monospace; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+    .num { text-align: right; white-space: nowrap; color: #cbd5e1; font-variant-numeric: tabular-nums; }
+    .row-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 5px;
+      flex-wrap: nowrap;
+    }
+
+    .empty-msg {
+      text-align: center;
+      padding: 36px 16px;
+      color: var(--muted);
+    }
+
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      background: #1e293b;
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      z-index: 80;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.ok { border-color: rgba(34, 197, 94, 0.6); color: #bbf7d0; }
+    .toast.err { border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
+
+    /* Modal (Editor / Image Preview) */
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      z-index: 70;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+
+    .modal {
+      width: min(920px, 100%);
+      max-height: 90vh;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .modal-title {
+      font-family: monospace;
+      font-size: 13.5px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .modal-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      overflow: auto;
+    }
+
+    #editor-text {
+      width: 100%;
+      min-height: 55vh;
+      flex: 1 1 auto;
+      background: #020617;
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.45;
+      resize: vertical;
+      outline: none;
+      tab-size: 4;
+    }
+    #editor-text:focus { border-color: var(--accent); }
+
+    #preview-img {
+      max-width: 100%;
+      max-height: 70vh;
+      margin: auto;
+      border-radius: 6px;
+      background: repeating-conic-gradient(#1e293b 0% 25%, #0f172a 0% 50%) 50% / 16px 16px;
+    }
+
+    @media (max-width: 720px) {
+      .hide-sm { display: none; }
+      td, th { padding: 7px 8px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1><span class="ft-r">fischer</span><span class="ft-b">technik</span> <span class="ft-y">TXT</span> File Explorer</h1>
+      <span class="pill" id="disk-info">Disk: ...</span>
+      <span class="pill" id="ro-badge" style="display:none;color:#fde047;border-color:rgba(250,204,21,0.45);">Read-only</span>
+    </div>
+    <div class="nav-actions">
+      <a class="btn" href="index.py">&larr; Home</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="toolbar">
+      <div class="shortcuts">
+        <button class="btn sm" data-jump="/home/ftc">Home</button>
+        <button class="btn sm" data-jump="/home/ftc/apps">Apps</button>
+        <button class="btn sm" data-jump="/opt/ftc">System (/opt/ftc)</button>
+        <button class="btn sm" data-jump="/tmp">Temp</button>
+        <button class="btn sm" data-jump="/">/</button>
+      </div>
+      <div class="actions">
+        <input type="file" id="file-input" multiple style="display:none" />
+        <button class="btn primary" id="btn-upload">Upload</button>
+        <button class="btn" id="btn-mkdir">New Folder</button>
+        <button class="btn" id="btn-newfile">New File</button>
+        <button class="btn" id="btn-refresh">Refresh</button>
+      </div>
+    </div>
+
+    <div class="pathbar">
+      <div class="breadcrumbs" id="breadcrumbs"></div>
+      <input class="filter-input" id="filter-input" type="search" placeholder="Filter files..." />
+    </div>
+
+    <div id="upload-progress">
+      <div class="prog-head">
+        <span id="prog-label">Uploading...</span>
+        <span id="prog-pct">0 %</span>
+      </div>
+      <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th style="text-align:right;width:100px;">Size</th>
+            <th class="hide-sm" style="width:160px;">Modified</th>
+            <th class="hide-sm" style="width:110px;">Permissions</th>
+            <th style="text-align:right;width:220px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="file-tbody">
+          <tr><td colspan="5" class="empty-msg">Loading directory...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <div class="drop-overlay" id="drop-overlay">Drop files here to upload</div>
+
+  <div class="modal-bg" id="editor-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <span class="modal-title" id="editor-title"></span>
+        <div class="nav-actions">
+          <button class="btn primary sm" id="btn-save-file">Save (Ctrl+S)</button>
+          <button class="btn sm" id="btn-close-editor">Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <textarea id="editor-text" spellcheck="false"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="img-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <span class="modal-title" id="img-title"></span>
+        <div class="nav-actions">
+          <a class="btn primary sm" id="img-download" href="#" download>Download</a>
+          <button class="btn sm" id="btn-close-img">Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <img id="preview-img" alt="Preview" />
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    let currentPath = "/home/ftc";
+    let currentWritable = false;
+    let currentEntries = [];
+    let currentParent = null;
+    let editingPath = null;
+
+    const tbody = document.getElementById("file-tbody");
+    const breadcrumbsEl = document.getElementById("breadcrumbs");
+    const diskInfoEl = document.getElementById("disk-info");
+    const roBadgeEl = document.getElementById("ro-badge");
+    const filterInput = document.getElementById("filter-input");
+    const fileInput = document.getElementById("file-input");
+    const btnUpload = document.getElementById("btn-upload");
+    const btnMkdir = document.getElementById("btn-mkdir");
+    const btnNewFile = document.getElementById("btn-newfile");
+    const dropOverlay = document.getElementById("drop-overlay");
+    const uploadProg = document.getElementById("upload-progress");
+    const progLabel = document.getElementById("prog-label");
+    const progPct = document.getElementById("prog-pct");
+    const progFill = document.getElementById("prog-fill");
+    const toastEl = document.getElementById("toast");
+
+    const editorModal = document.getElementById("editor-modal");
+    const editorTitle = document.getElementById("editor-title");
+    const editorText = document.getElementById("editor-text");
+    const btnSaveFile = document.getElementById("btn-save-file");
+
+    const imgModal = document.getElementById("img-modal");
+    const imgTitle = document.getElementById("img-title");
+    const previewImg = document.getElementById("preview-img");
+    const imgDownload = document.getElementById("img-download");
+
+    const ICON_DIR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="#38bdf8"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>';
+    const ICON_FILE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+    const ICON_CODE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>';
+    const ICON_IMG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
+    const ICON_UP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
+
+    let toastTimer = null;
+    function showToast(msg, type = "ok") {
+      toastEl.textContent = msg;
+      toastEl.className = "toast show " + type;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.className = "toast"; }, 3000);
+    }
+
+    function formatSize(bytes) {
+      if (bytes === 0) return "0 B";
+      const units = ["B", "KB", "MB", "GB"];
+      let i = 0;
+      let val = bytes;
+      while (val >= 1024 && i < units.length - 1) { val /= 1024; i++; }
+      return (i === 0 ? val : val.toFixed(1)) + " " + units[i];
+    }
+
+    function formatDate(ts) {
+      if (!ts) return "-";
+      const d = new Date(ts * 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function renderBreadcrumbs(path) {
+      breadcrumbsEl.innerHTML = "";
+      const parts = path.split("/").filter(Boolean);
+      const addCrumb = (label, target) => {
+        const span = document.createElement("span");
+        span.className = "crumb";
+        span.textContent = label;
+        span.addEventListener("click", () => loadDir(target));
+        breadcrumbsEl.appendChild(span);
+      };
+      addCrumb("/", "/");
+      let acc = "";
+      for (const part of parts) {
+        const sep = document.createElement("span");
+        sep.className = "crumb-sep";
+        sep.textContent = "/";
+        breadcrumbsEl.appendChild(sep);
+        acc += "/" + part;
+        addCrumb(part, acc);
+      }
+    }
+
+    function renderTable() {
+      const q = filterInput.value.trim().toLowerCase();
+      tbody.innerHTML = "";
+
+      if (currentParent !== null && !q) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><div class="name-cell dir">${ICON_UP}<span class="fname">..</span></div></td>
+          <td class="num">&lt;DIR&gt;</td>
+          <td class="hide-sm mono"></td>
+          <td class="hide-sm mono"></td>
+          <td></td>`;
+        tr.querySelector(".name-cell").addEventListener("click", () => loadDir(currentParent));
+        tbody.appendChild(tr);
+      }
+
+      const filtered = q
+        ? currentEntries.filter((e) => e.name.toLowerCase().includes(q))
+        : currentEntries;
+
+      if (filtered.length === 0) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td colspan="5" class="empty-msg">${q ? "No matches" : "Directory is empty"}</td>`;
+        tbody.appendChild(tr);
+        return;
+      }
+
+      for (const entry of filtered) {
+        const tr = document.createElement("tr");
+        const icon = entry.is_dir
+          ? ICON_DIR
+          : entry.is_image
+            ? ICON_IMG
+            : entry.editable
+              ? ICON_CODE
+              : ICON_FILE;
+
+        const nameTd = document.createElement("td");
+        const nameDiv = document.createElement("div");
+        nameDiv.className = "name-cell" + (entry.is_dir ? " dir" : "");
+        nameDiv.innerHTML = icon;
+        const span = document.createElement("span");
+        span.className = "fname";
+        span.textContent = entry.name + (entry.is_link ? " ->" : "");
+        nameDiv.appendChild(span);
+        nameDiv.addEventListener("click", () => {
+          if (entry.is_dir) loadDir(entry.path);
+          else if (entry.is_image) openImage(entry);
+          else if (entry.editable) openEditor(entry);
+          else downloadFile(entry.path);
+        });
+        nameTd.appendChild(nameDiv);
+        tr.appendChild(nameTd);
+
+        const sizeTd = document.createElement("td");
+        sizeTd.className = "num";
+        sizeTd.textContent = entry.is_dir ? "<DIR>" : formatSize(entry.size);
+        tr.appendChild(sizeTd);
+
+        const mtimeTd = document.createElement("td");
+        mtimeTd.className = "hide-sm mono";
+        mtimeTd.textContent = formatDate(entry.mtime);
+        tr.appendChild(mtimeTd);
+
+        const permTd = document.createElement("td");
+        permTd.className = "hide-sm mono";
+        permTd.textContent = entry.perms;
+        tr.appendChild(permTd);
+
+        const actTd = document.createElement("td");
+        const actDiv = document.createElement("div");
+        actDiv.className = "row-actions";
+
+        if (!entry.is_dir) {
+          if (entry.editable) {
+            const bEdit = document.createElement("button");
+            bEdit.className = "btn sm";
+            bEdit.textContent = "Edit";
+            bEdit.addEventListener("click", () => openEditor(entry));
+            actDiv.appendChild(bEdit);
+          }
+          const bDl = document.createElement("button");
+          bDl.className = "btn sm";
+          bDl.textContent = "Download";
+          bDl.addEventListener("click", () => downloadFile(entry.path));
+          actDiv.appendChild(bDl);
+        }
+
+        if (currentWritable) {
+          const bRen = document.createElement("button");
+          bRen.className = "btn sm";
+          bRen.textContent = "Rename";
+          bRen.addEventListener("click", () => renameEntry(entry));
+          actDiv.appendChild(bRen);
+
+          const bDel = document.createElement("button");
+          bDel.className = "btn sm danger";
+          bDel.textContent = "Delete";
+          bDel.addEventListener("click", () => deleteEntry(entry));
+          actDiv.appendChild(bDel);
+        }
+
+        actTd.appendChild(actDiv);
+        tr.appendChild(actTd);
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function loadDir(path) {
+      try {
+        const res = await fetch(`files_api.py?action=list&path=${encodeURIComponent(path)}`, { cache: "no-store" });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Failed to load directory");
+        currentPath = data.path;
+        currentParent = data.parent;
+        currentWritable = !!data.writable;
+        currentEntries = data.entries || [];
+        filterInput.value = "";
+
+        renderBreadcrumbs(currentPath);
+        roBadgeEl.style.display = currentWritable ? "none" : "inline-block";
+        btnUpload.disabled = !currentWritable;
+        btnMkdir.disabled = !currentWritable;
+        btnNewFile.disabled = !currentWritable;
+
+        if (data.disk) {
+          diskInfoEl.textContent = `Free: ${formatSize(data.disk.free)} / ${formatSize(data.disk.total)}`;
+        }
+        renderTable();
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    function downloadFile(path) {
+      window.location.href = `files_api.py?action=download&path=${encodeURIComponent(path)}`;
+    }
+
+    function openImage(entry) {
+      imgTitle.textContent = entry.path;
+      const url = `files_api.py?action=download&inline=1&path=${encodeURIComponent(entry.path)}`;
+      previewImg.src = url;
+      imgDownload.href = `files_api.py?action=download&path=${encodeURIComponent(entry.path)}`;
+      imgModal.classList.add("open");
+    }
+
+    async function openEditor(entry) {
+      try {
+        const res = await fetch(`files_api.py?action=read&path=${encodeURIComponent(entry.path)}`, { cache: "no-store" });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Cannot open file");
+        editingPath = data.path;
+        editorTitle.textContent = data.path + (data.writable ? "" : " (Read-only)");
+        editorText.value = data.content;
+        editorText.readOnly = !data.writable;
+        btnSaveFile.style.display = data.writable ? "inline-flex" : "none";
+        editorModal.classList.add("open");
+        editorText.focus();
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    async function saveEditorFile() {
+      if (!editingPath) return;
+      try {
+        const res = await fetch(`files_api.py?action=save&path=${encodeURIComponent(editingPath)}`, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+          body: editorText.value,
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Save failed");
+        showToast("Saved (" + formatSize(data.size) + ")");
+        loadDir(currentPath);
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    async function postAction(action, payload) {
+      const res = await fetch(`files_api.py?action=${encodeURIComponent(action)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Action failed");
+      return data;
+    }
+
+    async function renameEntry(entry) {
+      const newName = prompt("New name:", entry.name);
+      if (!newName || newName.trim() === "" || newName === entry.name) return;
+      try {
+        await postAction("rename", { path: entry.path, new_name: newName.trim() });
+        showToast("Renamed");
+        loadDir(currentPath);
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    async function deleteEntry(entry) {
+      const kind = entry.is_dir ? "folder (including contents)" : "file";
+      if (!confirm(`Delete ${kind} "${entry.name}"?`)) return;
+      try {
+        await postAction("delete", { path: entry.path });
+        showToast("Deleted");
+        loadDir(currentPath);
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    function uploadSingleFile(file, idx, total) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        const url = `files_api.py?action=upload&path=${encodeURIComponent(currentPath)}&name=${encodeURIComponent(file.name)}`;
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Content-Type", "application/octet-stream");
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            const pct = Math.round((ev.loaded / ev.total) * 100);
+            progLabel.textContent = `Uploading (${idx + 1}/${total}): ${file.name}`;
+            progPct.textContent = pct + " %";
+            progFill.style.width = pct + "%";
+          }
+        };
+        xhr.onload = () => {
+          try {
+            const res = JSON.parse(xhr.responseText);
+            if (xhr.status === 200 && res.ok) resolve(res);
+            else reject(new Error(res.error || `HTTP ${xhr.status}`));
+          } catch (e) {
+            reject(new Error(`HTTP ${xhr.status}`));
+          }
+        };
+        xhr.onerror = () => reject(new Error("Network error during upload"));
+        xhr.send(file);
+      });
+    }
+
+    async function uploadFiles(fileList) {
+      if (!currentWritable) {
+        showToast("This directory is read-only", "err");
+        return;
+      }
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+
+      uploadProg.style.display = "block";
+      let okCount = 0;
+      for (let i = 0; i < files.length; i++) {
+        progLabel.textContent = `Uploading (${i + 1}/${files.length}): ${files[i].name}`;
+        progPct.textContent = "0 %";
+        progFill.style.width = "0%";
+        try {
+          await uploadSingleFile(files[i], i, files.length);
+          okCount++;
+        } catch (err) {
+          showToast(`Error uploading ${files[i].name}: ${err.message}`, "err");
+        }
+      }
+      uploadProg.style.display = "none";
+      if (okCount > 0) {
+        showToast(`Uploaded ${okCount} file(s)`);
+        loadDir(currentPath);
+      }
+    }
+
+    // Event bindings
+    document.querySelectorAll("[data-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => loadDir(btn.dataset.jump));
+    });
+    filterInput.addEventListener("input", renderTable);
+    document.getElementById("btn-refresh").addEventListener("click", () => loadDir(currentPath));
+
+    btnUpload.addEventListener("click", () => {
+      fileInput.value = "";
+      fileInput.click();
+    });
+    fileInput.addEventListener("change", () => uploadFiles(fileInput.files));
+
+    btnMkdir.addEventListener("click", async () => {
+      const name = prompt("New folder name:");
+      if (!name || !name.trim()) return;
+      try {
+        await postAction("mkdir", { path: currentPath, name: name.trim() });
+        showToast("Folder created");
+        loadDir(currentPath);
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    });
+
+    btnNewFile.addEventListener("click", async () => {
+      const name = prompt("New file name (e.g. test.py):");
+      if (!name || !name.trim()) return;
+      try {
+        const res = await postAction("touch", { path: currentPath, name: name.trim() });
+        showToast("File created");
+        await loadDir(currentPath);
+        openEditor({ path: res.path, name: name.trim() });
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    });
+
+    // Drag & Drop upload
+    let dragDepth = 0;
+    window.addEventListener("dragenter", (e) => {
+      e.preventDefault();
+      dragDepth++;
+      dropOverlay.classList.add("active");
+    });
+    window.addEventListener("dragover", (e) => e.preventDefault());
+    window.addEventListener("dragleave", () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) dropOverlay.classList.remove("active");
+    });
+    window.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dragDepth = 0;
+      dropOverlay.classList.remove("active");
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        uploadFiles(e.dataTransfer.files);
+      }
+    });
+
+    // Modals
+    btnSaveFile.addEventListener("click", saveEditorFile);
+    document.getElementById("btn-close-editor").addEventListener("click", () => {
+      editorModal.classList.remove("open");
+      editingPath = null;
+    });
+    document.getElementById("btn-close-img").addEventListener("click", () => {
+      imgModal.classList.remove("open");
+      previewImg.src = "";
+    });
+    editorText.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!editorText.readOnly) saveEditorFile();
+      }
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        editorModal.classList.remove("open");
+        imgModal.classList.remove("open");
+        editingPath = null;
+      }
+    });
+
+    loadDir(currentPath);
+  })();
+  </script>
+</body>
+</html>
