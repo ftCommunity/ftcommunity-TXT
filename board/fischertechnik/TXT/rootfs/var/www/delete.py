@@ -3,12 +3,12 @@
 #
 
 import configparser
-import getpass
 import cgi
-import zipfile
 import sys, os
-import socket
-import shutil
+
+if "/opt/ftc" not in sys.path:
+    sys.path.insert(0, "/opt/ftc")
+import app_manager
 
 print("Content-Type: text/html")
 print("")
@@ -27,31 +27,26 @@ appbase = "/opt/ftc/apps"
 arguments = cgi.FieldStorage()
 name = arguments['app'].value
 
-# make sure there's a manifest file
-manifestfile = appbase + "/" + name + "/manifest" 
-if os.path.isfile(manifestfile):
+deldir = os.path.join(appbase, name)
+real_app = app_manager.resolve_user_app_dir(deldir)
+if real_app:
     manifest = configparser.RawConfigParser()
-    manifest.read_file(open(manifestfile, "r", encoding="utf8"))
+    with open(os.path.join(real_app, "manifest"), "r", encoding="utf8") as fh:
+        manifest.read_file(fh)
     appname = manifest.get('app', 'name')
 
-    print('<h1>Deleting "' + appname + '" app ...</h1/>')
-    
-    deldir = appbase + "/" + name
+    print('<h1>Deleting "' + appname + '" app ...</h1>')
     print('Removing ' + deldir + ' and all files below<br/>')
-    shutil.rmtree(deldir)
-    
-    # finally send gui a request to refresh its icons
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        print("Requesting rescan ...</br>")
-        # Connect to server and send data
-        sock.connect(("localhost", 9000))
-        sock.sendall(bytes("rescan\n", "UTF-8"))
-    except socket.error as msg:
-        print("<h1>Unable to connect to Launcher: ", msg, "</h1>")
-
+    ok, err = app_manager.uninstall_app(real_app, notify_launcher=False)
+    if not ok:
+        print('<h1>Error: ' + err + '</h1>')
+    else:
+        print("Requesting rescan ...<br/>")
+        rescan_ok, rescan_err = app_manager.notify_launcher_rescan()
+        if not rescan_ok:
+            print("<h1>Unable to connect to Launcher: ", rescan_err, "</h1>")
 else:
-    print('<h1>Error: Application not found</h1/>')
+    print('<h1>Error: Application not found</h1>')
 
 
 print('<p/>')

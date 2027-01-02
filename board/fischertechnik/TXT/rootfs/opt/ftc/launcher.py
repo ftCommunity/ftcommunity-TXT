@@ -6,10 +6,11 @@
 # (c) 2016-2017 by Till Harbaum
 
 import configparser, datetime
-import sys, os, shutil, subprocess
+import sys, os, subprocess
 import select, time, locale
 import platform
 import xml.etree.ElementTree as ET
+import app_manager
 
 from TouchStyle import TouchDialog, TouchApplication, TouchMessageBox, \
     BUTTON_THREAD, getScreenSize, BusyAnimation
@@ -665,15 +666,7 @@ class AppPopup(QFrame):
         self.move(QPoint(0, screenSize.height() - self.height()))
 
     def _user_app_path(self):
-        app = self.parent().app
-        app_dir = app.get("dir")
-        if not app_dir:
-            return None
-        real_app = os.path.realpath(app_dir)
-        real_user_root = os.path.realpath(os.path.expanduser("~/apps"))
-        if real_app.startswith(real_user_root + os.sep) and os.path.isdir(real_app):
-            return real_app
-        return None
+        return app_manager.resolve_user_app_dir(self.parent().app.get("dir"))
 
     def on_uninstall(self):
         appicon = self.parent()
@@ -692,11 +685,10 @@ class AppPopup(QFrame):
         if not res[0] or res[1] != QCoreApplication.translate("Uninstall", "Yes"):
             return
 
-        try:
-            shutil.rmtree(real_app)
-        except Exception as exc:
+        ok, err_msg = app_manager.uninstall_app(real_app)
+        if not ok:
             err = TouchMessageBox(QCoreApplication.translate("Uninstall", "Error"), icongrid)
-            err.setText(str(exc))
+            err.setText(err_msg)
             err.setPosButton("OK")
             err.exec_()
             return

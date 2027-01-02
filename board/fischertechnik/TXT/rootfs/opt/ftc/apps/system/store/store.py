@@ -504,19 +504,16 @@ class AppDialog(TouchDialog):
         self.titlebar.setGraphicsEffect(QGraphicsBlurEffect(self))
 
     def uninstall(self, name):
+        import app_manager
+        app_dir = os.path.join(USERAPPBASE, self.package_uuid)
+        if not app_manager.is_user_app(app_dir):
+            return (False, QCoreApplication.translate("Error", "Delete app path not found!"))
 
-        # make sure there's a manifest file
-        manifestfile = os.path.join(USERAPPBASE, self.package_uuid, "manifest" )
-        if not os.path.isfile(manifestfile):
-            return((False, QCoreApplication.translate("Error", "Delete app path not found!")))
+        ok, _err = app_manager.uninstall_app(app_dir)
+        if not ok:
+            return (False, QCoreApplication.translate("Error", "Unable to remove app"))
 
-        # remove the whole app dir
-        try:
-            shutil.rmtree(os.path.join(USERAPPBASE, self.package_uuid))
-        except:
-            return((False, QCoreApplication.translate("Error", "Unable to remove app")))
-
-        return((True, ""))
+        return (True, "")
 
     def on_app_uninstall(self):
         # TODO: Get confirmation from user
