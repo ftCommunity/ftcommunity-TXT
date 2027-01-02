@@ -45,6 +45,22 @@ class VersionsDialog(TxtDialog):
         except:
             return None
 
+    def opencv_version(self):
+        # Avoid importing cv2/numpy into the launcher process just for the version string.
+        so_path = "/usr/lib/libopencv_core.so"
+        if os.path.exists(so_path):
+            target = os.path.basename(os.path.realpath(so_path))
+            prefix = "libopencv_core.so."
+            if target.startswith(prefix):
+                ver = target[len(prefix):]
+                if ver.count(".") >= 2:
+                    return ver
+        try:
+            import cv2
+            return cv2.__version__
+        except Exception:
+            return None
+
     def __init__(self,title,parent):
         TxtDialog.__init__(self, title, parent)
 
@@ -92,12 +108,9 @@ class VersionsDialog(TxtDialog):
         vbox.addWidget(VersionWidget("PyQt", PYQT_VERSION_STR))
 
         # -------- opencv -------
-        try:
-            import cv2
-            # --------- ftrobopy version ----------
-            vbox.addWidget(VersionWidget("opencv", cv2.__version__))
-        except:
-            pass
+        cv_ver = self.opencv_version()
+        if cv_ver:
+            vbox.addWidget(VersionWidget("opencv", cv_ver))
 
         
         vbox_w.setLayout(vbox)
