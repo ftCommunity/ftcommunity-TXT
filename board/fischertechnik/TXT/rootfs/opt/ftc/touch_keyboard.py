@@ -4,85 +4,98 @@ from PyQt5.QtWidgets import *
 
 from TouchStyle import TouchDialog
 
+
 class TouchHandler(QObject):
     def __init__(self, parent):
         QObject.__init__(self, parent)
 
-
     def eventFilter(self, widget, event):
-
-            if widget.inherits("FocusLineEdit"):
-                return False
-            
-            if widget.inherits("QLineEdit"):
-                
-                if event.type() == QEvent.MouseButtonPress:# TouchBegin
-                    text = widget.text()
-                    validator = widget.validator()
-                    if validator:
-                        # simple heuristics as checking for QIntValidator does not seem to work
-                        numbers_only = validator.validate("asd", 0)[0] != QValidator.Acceptable and \
-                                       validator.validate("123", 0)[0] == QValidator.Acceptable
-                    else:
-                        numbers_only = False
-                    
-                    keyboard = TouchKeyboard(widget, numbers_only)
-
-                    keyboard.set_text(text)
-                    keyboard.exec_()
-                    widget.setText(keyboard.text())
-                        
-
+        if widget.inherits("FocusLineEdit"):
             return False
 
-        
+        if widget.inherits("QLineEdit"):
+            if event.type() == QEvent.MouseButtonPress:  # TouchBegin
+                text = widget.text()
+                validator = widget.validator()
+                if validator:
+                    # simple heuristics as checking for QIntValidator does not seem to work
+                    numbers_only = (
+                        validator.validate("asd", 0)[0] != QValidator.Acceptable
+                        and validator.validate("123", 0)[0] == QValidator.Acceptable
+                    )
+                else:
+                    numbers_only = False
+
+                keyboard = TouchKeyboard(widget, numbers_only)
+                keyboard.set_text(text)
+                keyboard.exec_()
+                widget.setText(keyboard.text())
+
+        return False
+
+
 class TouchKeyboard(TouchDialog):
-    # a pushbutton that additionally shows a second small label
-    # in subscript
-    class KbdButton(QPushButton):
-        SUBSCRIPT_FRAC = 2
+    """5x6 full-alphabet on-screen keyboard inspired by the original
+    fischertechnik TXT layout (all 26 letters a-z on one screen without
+    tab switching).
+    """
 
-        def __init__(self, t, s=None, parent=None):
-            if s is None:
-                QPushButton.__init__(self, t, parent)
-                self.sub = None
-            else:
-                QPushButton.__init__(self, t + " ", parent)
-                self.sub = s
-
-        def setText(self, t, s):
-            if t == s:
-                QPushButton.setText(self, t)
-                self.sub = None
-            else:
-                QPushButton.setText(self, t + " ")
-                self.sub = s
+    class KeyButton(QPushButton):
+        """QPushButton that can optionally draw crisp vector glyphs for
+        OK checkmark, Backspace, and Space so we never depend on missing
+        Unicode glyphs in embedded fonts.
+        """
+        def __init__(self, text="", parent=None):
+            super().__init__(text, parent)
+            self.icon_kind = None
 
         def paintEvent(self, event):
-            QPushButton.paintEvent(self, event)
+            super().paintEvent(event)
+            if not self.icon_kind:
+                return
+            p = QPainter(self)
+            p.setRenderHint(QPainter.Antialiasing, True)
+            cx = self.width() / 2.0
+            cy = self.height() / 2.0
 
-            if self.sub:
-                painter = QPainter()
-                painter.begin(self)
-                painter.setPen(QColor("#fcce04"))
-
-                # half the normal font size
-                font = painter.font()
-                if font.pointSize() > 0:
-                    font.setPointSize(font.pointSize() // self.SUBSCRIPT_FRAC)
-                else:
-                    font.setPixelSize(font.pixelSize() // self.SUBSCRIPT_FRAC)
-                    
-                painter.setFont(font)
-
-                # draw the time at the very right
-                painter.drawText(self.contentsRect().adjusted(0,3,-5,-3), Qt.AlignRight, self.sub)
-                painter.end()
+            if self.icon_kind == "ok":
+                p.setPen(QPen(QColor("#FFFFFF"), 3.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                pts = QPolygonF([
+                    QPointF(cx - 9, cy + 1),
+                    QPointF(cx - 2, cy + 8),
+                    QPointF(cx + 10, cy - 7),
+                ])
+                p.drawPolyline(pts)
+            elif self.icon_kind == "back":
+                # Backspace pentagon + X
+                p.setPen(QPen(QColor("#FFFFFF"), 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                p.setBrush(Qt.NoBrush)
+                poly = QPolygonF([
+                    QPointF(cx - 11, cy),
+                    QPointF(cx - 4, cy - 7),
+                    QPointF(cx + 10, cy - 7),
+                    QPointF(cx + 10, cy + 7),
+                    QPointF(cx - 4, cy + 7),
+                ])
+                p.drawPolygon(poly)
+                p.drawLine(QPointF(cx - 1, cy - 3.5), QPointF(cx + 6, cy + 3.5))
+                p.drawLine(QPointF(cx + 6, cy - 3.5), QPointF(cx - 1, cy + 3.5))
+            elif self.icon_kind == "space":
+                # Clean bottom bracket for space bar
+                p.setPen(QPen(QColor("#fcce04"), 2.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                pts = QPolygonF([
+                    QPointF(cx - 10, cy - 1),
+                    QPointF(cx - 10, cy + 4),
+                    QPointF(cx + 10, cy + 4),
+                    QPointF(cx + 10, cy - 1),
+                ])
+                p.drawPolyline(pts)
+            p.end()
 
     # a subclassed QLineEdit that grabs focus once it has
     # been drawn for the first time
     class FocusLineEdit(QLineEdit):
-        def __init__(self,parent = None):
+        def __init__(self, parent=None):
             QLineEdit.__init__(self, parent)
             self.init = False
 
@@ -97,143 +110,259 @@ class TouchKeyboard(TouchDialog):
 
     text_changed = pyqtSignal(str)
 
-    keys_tab = [ "A-O", "P-Z", "0-9" ]
-    keys_upper = [
-        ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","Aa" ],
-        ["P","Q","R","S","T","U","V","W","X","Y","Z",".",","," ","_","Aa" ],
-        ["=","!",'"',"§","$","%","&","/","(",")","*","~","'","°",">","Aa" ]
-    ]
-    keys_lower = [
-        ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","Aa" ],
-        ["p","q","r","s","t","u","v","w","x","y","z",":",";","!","?","Aa" ],
-        ["0","1","2","3","4","5","6","7","8","9","+","-","#","^","<","Aa" ]
-    ]
-    keys_numeric = [ "1","2","3","4","5","6","7","8","9", "0" ]
+    # Special action tokens in the 5x6 key pages:
+    #   "__NUM__"   -> switch to numbers/symbols page ("12!")
+    #   "__SYM__"   -> switch to extra symbols page ("=+$")
+    #   "__ABC__"   -> switch to uppercase letters ("ABC")
+    #   "__abc__"   -> switch to lowercase letters ("abc")
+    #   "__SPACE__" -> insert space ("␣")
+    #   "__BACK__"  -> backspace ("⌫")
+    #   "__EMPTY__" -> disabled spacer cell
+    PAGES = {
+        "lower": [
+            ["a", "b", "c", "d", "e"],
+            ["f", "g", "h", "i", "j"],
+            ["k", "l", "m", "n", "o"],
+            ["p", "q", "r", "s", "t"],
+            ["u", "v", "w", "x", "y"],
+            ["__NUM__", "__ABC__", "z", "__SPACE__", "__BACK__"],
+        ],
+        "upper": [
+            ["A", "B", "C", "D", "E"],
+            ["F", "G", "H", "I", "J"],
+            ["K", "L", "M", "N", "O"],
+            ["P", "Q", "R", "S", "T"],
+            ["U", "V", "W", "X", "Y"],
+            ["__NUM__", "__abc__", "Z", "__SPACE__", "__BACK__"],
+        ],
+        "num": [
+            ["1", "2", "3", "4", "5"],
+            ["6", "7", "8", "9", "0"],
+            ["+", "-", "*", "/", "\\"],
+            [".", ",", ";", ":", "^"],
+            ["'", "`", '"', "=", "_"],
+            ["__SYM__", "__abc__", "@", "__SPACE__", "__BACK__"],
+        ],
+        "sym": [
+            ["(", "<", "?", ">", ")"],
+            ["[", "{", "!", "}", "]"],
+            ["#", "$", "%", "&", "§"],
+            ["|", "~", "°", "_", "@"],
+            ["ä", "ö", "ü", "ß", "€"],
+            ["__NUM__", "__abc__", "__EMPTY__", "__SPACE__", "__BACK__"],
+        ],
+    }
 
-    def __init__(self, parent = None, only_numbers = False):
+    keys_numeric = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
+
+    KEY_STYLE = (
+        "QPushButton {"
+        "  padding: 0px; margin: 0px;"
+        "  font-size: 20px; font-weight: bold;"
+        "  min-width: 0px; min-height: 0px;"
+        "}"
+    )
+    MODE_KEY_STYLE = (
+        "QPushButton {"
+        "  padding: 0px; margin: 0px;"
+        "  font-size: 13px; font-weight: bold;"
+        "  color: #fcce04;"
+        "  background-color: #194b7c;"
+        "  border: 1px solid #4c86c0;"
+        "  border-radius: 4px;"
+        "  min-width: 0px; min-height: 0px;"
+        "}"
+        "QPushButton:pressed {"
+        "  background-color: #fcce04; color: #0c2d4d;"
+        "}"
+    )
+    BACK_KEY_STYLE = (
+        "QPushButton {"
+        "  padding: 0px; margin: 0px;"
+        "  font-size: 18px; font-weight: bold;"
+        "  color: white;"
+        "  background-color: #a83232;"
+        "  border: 1px solid #e06c6c;"
+        "  border-radius: 4px;"
+        "  min-width: 0px; min-height: 0px;"
+        "}"
+        "QPushButton:pressed {"
+        "  background-color: #d94848;"
+        "}"
+    )
+    OK_KEY_STYLE = (
+        "QPushButton {"
+        "  padding: 0px; margin: 0px;"
+        "  font-size: 20px; font-weight: bold;"
+        "  color: white;"
+        "  background-color: #2b8a3e;"
+        "  border: 1px solid #69db7c;"
+        "  border-radius: 5px;"
+        "  min-width: 40px; max-width: 44px;"
+        "  min-height: 36px; max-height: 38px;"
+        "}"
+        "QPushButton:pressed {"
+        "  background-color: #40c057;"
+        "}"
+    )
+
+    def __init__(self, parent=None, only_numbers=False):
         super().__init__(None, parent)
 
-        self.caps = False
+        self.mode = "lower"
+        self.only_numbers = only_numbers
 
         self.layout = QVBoxLayout(self.centralWidget)
+        self.layout.setContentsMargins(4, 4, 4, 4)
+        self.layout.setSpacing(4)
 
         w = self.width()
         h = self.height()
 
+        # Top row: text input field + OK (checkmark) button
+        top_row = QHBoxLayout()
+        top_row.setContentsMargins(0, 0, 0, 0)
+        top_row.setSpacing(4)
+
         self.line = self.FocusLineEdit()
         self.line.setProperty("nopopup", True)
-        self.line.setAlignment(Qt.AlignCenter)
-        self.line.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        self.layout.addWidget(self.line)
-        
-        edit = QWidget()
-        edit.hbox = QHBoxLayout()
-        edit.hbox.setContentsMargins(0, 0, 0, 0)
+        self.line.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.line.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.line.setFixedHeight(38)
+        self.line.setStyleSheet("QLineEdit { font-size: 18px; padding: 2px 6px; }")
+        top_row.addWidget(self.line, 1)
 
-        but = QPushButton(" ")
-        but.setObjectName("osk_erase")
-        but.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Preferred)
-        but.clicked.connect(self.key_erase)
-        edit.hbox.addWidget(but)
+        ok_btn = self.KeyButton("")
+        ok_btn.icon_kind = "ok"
+        ok_btn.setStyleSheet(self.OK_KEY_STYLE)
+        ok_btn.clicked.connect(self.close)
+        top_row.addWidget(ok_btn, 0)
 
-        but = QPushButton(" ")
-        but.setObjectName("keyboard_return")
-        but.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Preferred)
-        but.clicked.connect(self.close)
-        edit.hbox.addWidget(but)
-        
-        edit.setLayout(edit.hbox)
-        self.layout.addWidget(edit)
+        self.layout.addLayout(top_row)
 
         if only_numbers:
-            keys = self.keys_numeric
-
-            page = QWidget()
-            page.grid = QGridLayout()
-            page.grid.setContentsMargins(0, 0, 0, 0)
-
-            for cnt in range(len(keys)):
-                but = self.KbdButton(keys[cnt])
-                but.clicked.connect(self.key_pressed)
-
-                but.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-                if w < h:
-                    page.grid.addWidget(but, cnt // 3, cnt % 3)
-                else:
-                    page.grid.addWidget(but, cnt // 4, cnt % 4)
-
-            page.setLayout(page.grid)
-
-            self.layout.addWidget(page)
-            
+            self._build_numeric_grid(w, h)
         else:
-            if self.caps: 
-                keys = self.keys_upper
-                subs = self.keys_lower
-            else:         
-                keys = self.keys_lower
-                subs = self.keys_upper
+            self._build_full_grid()
+            self._apply_mode("lower")
 
-            self.tab = QTabWidget()
-            for a in range(len(keys)):
-                page = QWidget()
-                page.grid = QGridLayout()
-                page.grid.setContentsMargins(0, 0, 0, 0)
+    def _build_numeric_grid(self, w, h):
+        page = QWidget()
+        grid = QGridLayout(page)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(4)
 
-                for cnt in range(len(keys[a])):
-                    if keys[a][cnt] == "Aa":
-                        but = QPushButton(" ")
-                        but.setObjectName("osk_caps")
-                        but.clicked.connect(self.caps_changed)
-                    else:
-                        but = self.KbdButton(keys[a][cnt], subs[a][cnt])
-                        but.clicked.connect(self.key_pressed)
+        cols = 3 if w < h else 4
+        for cnt, ch in enumerate(self.keys_numeric):
+            but = QPushButton(ch)
+            but.setProperty("key_token", ch)
+            but.setStyleSheet(self.KEY_STYLE)
+            but.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+            but.clicked.connect(self.key_pressed)
+            grid.addWidget(but, cnt // cols, cnt % cols)
 
-                    but.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-                    if w < h:
-                        page.grid.addWidget(but, cnt // 4, cnt % 4)
-                    else:
-                        page.grid.addWidget(but, cnt // 8, cnt % 8)
+        back_btn = self.KeyButton("")
+        back_btn.icon_kind = "back"
+        back_btn.setStyleSheet(self.BACK_KEY_STYLE)
+        back_btn.setAutoRepeat(True)
+        back_btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        back_btn.clicked.connect(self.key_erase)
+        idx = len(self.keys_numeric)
+        grid.addWidget(back_btn, idx // cols, idx % cols, 1, cols - (idx % cols))
 
-                page.setLayout(page.grid)
-                self.tab.addTab(page, self.keys_tab[a])
+        self.layout.addWidget(page, 1)
 
-            self.tab.tabBar().setExpanding(True)
-            self.tab.tabBar().setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-            self.layout.addWidget(self.tab)
-    
-    def set_text(self, str):
-        self.line.setText(str)
-        self.line.setCursorPosition(len(str))
+    def _build_full_grid(self):
+        page = QWidget()
+        self.grid = QGridLayout(page)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(3)
+
+        self.buttons = []
+        for r in range(6):
+            row_btns = []
+            for c in range(5):
+                but = self.KeyButton("")
+                but.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+                but.clicked.connect(self.key_pressed)
+                self.grid.addWidget(but, r, c)
+                row_btns.append(but)
+            self.buttons.append(row_btns)
+
+        self.layout.addWidget(page, 1)
+
+    def _apply_mode(self, mode):
+        self.mode = mode
+        rows = self.PAGES[mode]
+        for r in range(6):
+            for c in range(5):
+                token = rows[r][c]
+                but = self.buttons[r][c]
+                but.setProperty("key_token", token)
+                but.icon_kind = None
+                but.setAutoRepeat(False)
+                but.setEnabled(True)
+                but.setVisible(True)
+
+                if token == "__NUM__":
+                    but.setText("12!")
+                    but.setStyleSheet(self.MODE_KEY_STYLE)
+                elif token == "__SYM__":
+                    but.setText("=+$")
+                    but.setStyleSheet(self.MODE_KEY_STYLE)
+                elif token == "__ABC__":
+                    but.setText("ABC")
+                    but.setStyleSheet(self.MODE_KEY_STYLE)
+                elif token == "__abc__":
+                    but.setText("abc")
+                    but.setStyleSheet(self.MODE_KEY_STYLE)
+                elif token == "__SPACE__":
+                    but.setText("")
+                    but.icon_kind = "space"
+                    but.setStyleSheet(self.MODE_KEY_STYLE)
+                elif token == "__BACK__":
+                    but.setText("")
+                    but.icon_kind = "back"
+                    but.setStyleSheet(self.BACK_KEY_STYLE)
+                    but.setAutoRepeat(True)
+                elif token == "__EMPTY__":
+                    but.setText("")
+                    but.setEnabled(False)
+                    but.setVisible(False)
+                else:
+                    # Escape '&' so Qt doesn't treat it as a mnemonic shortcut
+                    but.setText("&&" if token == "&" else token)
+                    but.setStyleSheet(self.KEY_STYLE)
+
+    def set_text(self, text):
+        self.line.setText(text)
+        self.line.setCursorPosition(len(text))
 
     def key_erase(self):
         self.line.backspace()
-        self.line.setFocus()  # restore focus
+        self.line.setFocus()
 
     def key_pressed(self):
-        self.line.insert(self.sender().text()[0])
-        self.line.setFocus()  # restore focus
+        token = self.sender().property("key_token")
+        if not token or token == "__EMPTY__":
+            return
 
-    # user pressed the caps button. Exchange all button texts
-    def caps_changed(self):
-        self.line.setFocus()  # restore focus
-
-        self.caps = not self.caps
-        if self.caps:
-            keys = self.keys_upper
-            subs = self.keys_lower
+        if token == "__NUM__":
+            self._apply_mode("num")
+        elif token == "__SYM__":
+            self._apply_mode("sym")
+        elif token == "__ABC__":
+            self._apply_mode("upper")
+        elif token == "__abc__":
+            self._apply_mode("lower")
+        elif token == "__BACK__":
+            self.line.backspace()
+        elif token == "__SPACE__":
+            self.line.insert(" ")
         else:
-            keys = self.keys_lower
-            subs = self.keys_upper
+            self.line.insert(token)
 
-        # exchange all characters
-        for i in range(self.tab.count()):
-            gw = self.tab.widget(i)
-            gl = gw.layout()
-            for j in range(gl.count()):
-                w = gl.itemAt(j).widget()
-                if keys[i][j] != "Aa":
-                    w.setText(keys[i][j], subs[i][j])
+        self.line.setFocus()
 
     def close(self):
         QDialog.close(self)
