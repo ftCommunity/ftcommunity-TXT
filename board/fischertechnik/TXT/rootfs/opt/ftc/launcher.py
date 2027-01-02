@@ -81,6 +81,7 @@ class ConfirmationDialog(PlainDialog):
     def __init__(self, sock, str):
         super(ConfirmationDialog, self).__init__()
         self.sock = sock
+        self.sock._confirm_pending = True
         strings = str.split("\\n")
         self.layout = QVBoxLayout()
         self.layout.addStretch()
@@ -122,15 +123,25 @@ class ConfirmationDialog(PlainDialog):
         self.ok_but.setDisabled(True)
         self.cancel_but.setDisabled(True)
         # send button label back to tcp client
-        self.sock.write((self.sender().text() + "\n").encode("utf8"))
+        try:
+            self.sock._confirm_pending = False
+            self.sock.write((self.sender().text() + "\n").encode("utf8"))
+            self.sock.flush()
+            self.sock.close()    # close tcp connection
+        except RuntimeError:
+            pass
         # close dialog after 1 second
         close_timer = QTimer(self)
         close_timer.setSingleShot(True)
         close_timer.timeout.connect(self.on_close_timer)
         close_timer.start(1000)
-        self.sock.close()    # close tcp connection
 
     def on_close_timer(self):
+        try:
+            if self.sock is not None:
+                self.sock._confirm_pending = False
+        except RuntimeError:
+            pass
         self.close()         # close dialog
 
 
@@ -982,11 +993,13 @@ class TcpServer(QTcpServer):
         sock = self.sender()
         if sock in self.connections:
             self.connections.remove(sock)
-        if sock is not None:
+        if sock is not None and not getattr(sock, "_confirm_pending", False):
             sock.deleteLater()
 
     def socketError(self):
-        self.removeConnection()
+        # Ignore half-close/RemoteHostClosedError (e.g. "echo confirm ... | nc")
+        # so the socket stays alive until ConfirmationDialog sends its reply.
+        pass
 
 
 class LauncherPlugin(QObject):
@@ -1078,8 +1091,8 @@ class Launcher(TouchApplication):
         # receive signals from network server
         self.tcpServer.rescan.connect(self.on_rescan)
         self.tcpServer.launch.connect(self.on_launch)
-        self.tcpServer.message.connect(self.on_message)
-        self.tcpServer.confirm.connect(self.on_confirm)
+        self.tcpServer.message.connect(self.on_message, Qt.QueuedConnection)
+        self.tcpServer.confirm.connect(self.on_confirm, Qt.QueuedConnection)
         self.tcpServer.app_running.connect(self.on_app_running)
         self.tcpServer.enable_logging.connect(self.on_enable_logging)
         self.tcpServer.get_app.connect(self.on_get_app)
